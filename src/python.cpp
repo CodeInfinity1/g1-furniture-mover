@@ -12,6 +12,7 @@
 #include "curve.hpp"
 #include "episode.hpp"
 #include "network.hpp"
+#include "play.hpp"
 #include "simulation.hpp"
 #include "task.hpp"
 #include "value.hpp"
@@ -131,6 +132,32 @@ void plan(Planner& planner, const Simulation& sim) {
     planner.plan(sim.data().time, sim.data().qpos, sim.data().qvel, sim.last_action());
 }
 
+py::array_t<double> to_array(const std::vector<Situation>& many) {
+    const py::ssize_t shape[] = {static_cast<py::ssize_t>(many.size()), Situation::kSize};
+    return py::array_t<double>(shape, reinterpret_cast<const double*>(many.data()));
+}
+
+std::vector<py::array_t<double>> play_for_a_while(const std::string& name,
+                                                  const std::vector<Numbers>& starts, double seconds,
+                                                  int seed) {
+    for (const auto& start : starts)
+        if (static_cast<int>(start.size()) != scene(name).planning()->nq)
+            throw py::value_error("a start is the qpos of its scene");
+    PlaySettings settings;
+    settings.seconds = seconds;
+    settings.seed = seed;
+    std::vector<std::vector<Situation>> stories;
+    {
+        const Scene& where = scene(name);
+        const Walker& who = walker();
+        py::gil_scoped_release release;
+        stories = play(where, who, starts, settings);
+    }
+    std::vector<py::array_t<double>> all;
+    for (const auto& story : stories) all.push_back(to_array(story));
+    return all;
+}
+
 Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double limit, double plan_every,
                     bool record) {
     EpisodeSettings settings;
@@ -247,12 +274,7 @@ PYBIND11_MODULE(_core, m) {
         .def_readonly("time", &Episode::time, "Seconds until it ended.")
         .def_readonly("planning", &Episode::planning, "Seconds that every plan took.")
         .def_property_readonly(
-            "situations",
-            [](const Episode& e) {
-                const py::ssize_t shape[] = {static_cast<py::ssize_t>(e.situations.size()),
-                                             Situation::kSize};
-                return py::array_t<double>(shape, reinterpret_cast<const double*>(e.situations.data()));
-            },
+            "situations", [](const Episode& e) { return to_array(e.situations); },
             "At every plan and at the end, see src/value.hpp.")
         .def_property_readonly(
             "states",
@@ -262,6 +284,10 @@ PYBIND11_MODULE(_core, m) {
                 return py::array_t<double>(shape, e.states.data());
             },
             "The robot's and the object's position every 20 ms, if they were recorded.");
+
+    m.def("play", &play_for_a_while, py::arg("scene"), py::arg("starts"), py::kw_only(),
+          py::arg("seconds") = 30.0, py::arg("seed") = 0,
+          "Let robots walk around and bump into the object. Returns their situations every 0.1 s.");
 
     m.def("run", &run_episode, py::arg("simulation"), py::arg("task"), py::arg("planner"), py::kw_only(),
           py::arg("limit") = 30.0, py::arg("plan_every") = 0.05, py::arg("record") = false,
