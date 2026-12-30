@@ -1,0 +1,31 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13", "mujoco==4.2.*"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "g1-furniture-mover"
+version = "0.1.0"
+description = "A humanoid robot that walks around big objects and pushes them where you want"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Varsham Gupta" }]
+requires-python = ">=3.10"
+dependencies = ["mujoco==4.2.*", "numpy>=2.0", "torch>=2.6"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "matplotlib", "imageio[ffmpeg]"]
+
+[tool.scikit-build]
+wheel.packages = ["mover"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["conftest", "mover"]
