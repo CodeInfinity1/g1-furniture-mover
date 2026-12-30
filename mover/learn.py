@@ -1,10 +1,17 @@
-"""Trains the value network from what happened in earlier tries.
+"""Trains the value network from games, in which robots only play around with the object.
 
-The question it learns to answer: in this situation, how long until the object is at its goal? The
-answer is a cost: waiting 5 s costs 4.4, waiting 20 s costs 12.6, never getting there costs 20.
+It learns to answer: in this situation, how long until the object is at its goal? The answer is a
+cost: waiting 5 s costs 4.4, waiting 20 s costs 12.6, never getting there costs 20.
+
+Nobody in the games tries to bring the object anywhere. Two ideas make them useful all the same:
+
+- Hindsight: wherever the object ended up, somebody could have wanted it there.
+- The best of eight: from every moment, eight robots tried something else for 1.5 s. Waiting for the
+  best of them is all it costs: either the object is at the goal by then, or the network says what
+  the rest will cost from there. So good moves of different robots get joined to a long way.
 """
 
-from dataclasses import dataclass
+import copy
 
 import numpy as np
 import torch
@@ -16,83 +23,80 @@ from mover.weights import save_weights
 PATIENCE = 20.0  # the same as kPatience in src/value.hpp
 NEVER = PATIENCE
 FELL = 1.5 * PATIENCE
+FALL_HEIGHT = 0.6
 TOLERANCE, SLOW = 0.3, 0.1  # when an object counts as being at its goal, see Task::done
+STEP = 0.1  # seconds between two moments
 
 
 def waiting(seconds):
-    return PATIENCE * (1 - np.exp(-np.asarray(seconds) / PATIENCE))
+    return PATIENCE * (1 - torch.exp(-seconds / PATIENCE))
 
 
-@dataclass
-class Tried:
-    """One try at a job, and how it ended."""
-
-    situations: np.ndarray  # [moments, 15], every `step` seconds and at the end
-    goal: tuple
-    step: float
-    seconds: float  # until the end
-    outcome: str  # done, fell or time up
-    symmetry: int = 4
-    axis: float = 0.0
-
-    def features(self, goals):
-        return features(self.situations, goals, self.symmetry, self.axis)
-
-    def times(self):
-        return np.minimum(self.step * np.arange(len(self.situations)), self.seconds)
+def at_goal(situations, goals):
+    away = (situations[..., 9:11] - goals).abs().amax(dim=-1)
+    return (away < TOLERANCE) & (situations[..., 12:14].norm(dim=-1) < SLOW)
 
 
-def _as_it_was(tried, network):
-    """The goal it really had."""
-    seen = tried.features(np.tile(tried.goal, (len(tried.situations), 1)))
-    left = tried.seconds - tried.times()
-    if tried.outcome == "done":
-        rest = 0.0
-    elif tried.outcome == "fell":
-        rest = FELL
-    else:
-        rest = NEVER if network is None else float(network(seen[-1:])[0])
-    return seen, waiting(left) + np.exp(-left / PATIENCE) * rest
+class Memory:
+    """All rounds of all games."""
 
+    def __init__(self, symmetry, axis):
+        self.symmetry, self.axis = symmetry, axis
+        self.futures = None  # [round, robot, moment, number]
+        self.last = torch.empty(0, dtype=torch.long)  # the last round of the same game
 
-def _in_hindsight(tried, count, rng):
-    """Goals that the object reached without anybody having asked for it."""
-    place = tried.situations[:, 9:11]
-    slow = np.linalg.norm(tried.situations[:, 12:14], axis=1) < SLOW
-    moved = np.linalg.norm(place - place[0], axis=1) > TOLERANCE
-    ends = np.flatnonzero(slow & moved)
-    if len(ends) == 0:
-        return
-    times = tried.times()
-    for end in rng.choice(ends, count):
-        goal = place[end] + rng.uniform(-TOLERANCE, TOLERANCE, 2) * 0.98
-        there = slow & (np.abs(place - goal).max(axis=1) < TOLERANCE)
-        # for every moment: the next one at which the object is there
-        following = np.where(there, np.arange(len(place)), len(place))
-        following = np.minimum.accumulate(following[::-1])[::-1]
-        known = np.flatnonzero((following < len(place)) & (~there | (rng.random(len(place)) < 0.1)))
-        yield (
-            features(
-                tried.situations[known],
-                np.tile(goal, (len(known), 1)),
-                tried.symmetry,
-                tried.axis,
-            ),
-            waiting(times[following[known]] - times[known]),
-        )
+    def __len__(self):
+        return len(self.last)
 
+    def add(self, games):
+        """games: [game, round, robot, moment, number], from mover.play"""
+        games = torch.as_tensor(games, dtype=torch.float32)
+        rounds = games.shape[1]
+        ends = len(self) + rounds * torch.arange(1, len(games) + 1) - 1
+        self.last = torch.cat([self.last, ends.repeat_interleave(rounds)])
+        new = games.flatten(0, 1)
+        self.futures = new if self.futures is None else torch.cat([self.futures, new])
 
-def examples(tries, network, hindsight, rng):
-    """Situations and what they cost in the end.
+    def places_it_got_to(self, now):
+        """Where the object was at some later time, or very close to that."""
+        count, (_, robots, moments, _) = len(now), self.futures.shape
+        later = now + (torch.rand(count) * (self.last[now] - now + 1)).long()
+        who, when = torch.randint(robots, (count,)), torch.randint(1, moments, (count,))
+        close = 1.96 * TOLERANCE * (torch.rand(count, 2) - 0.5)
+        return self.futures[later, who, when, 9:11] + close
 
-    network: features -> cost, for tries that ran out of time. hindsight: goals per try.
-    """
-    seen, cost = [], []
-    for tried in tries:
-        parts = [_as_it_was(tried, network), *_in_hindsight(tried, hindsight, rng)]
-        seen += [part[0] for part in parts]
-        cost += [part[1] for part in parts]
-    return np.concatenate(seen), np.concatenate(cost).astype(np.float32)
+    def places_around_it(self, now):
+        way, distance = 2 * np.pi * torch.rand(len(now), 1), 2.6 * torch.rand(len(now), 1)
+        return self.futures[now, 0, 0, 9:11] + distance * torch.cat([way.cos(), way.sin()], dim=1)
+
+    def lessons(self, count, network):
+        """Features of random moments with random goals, and what they cost.
+
+        Moments at the goal are left out. The planner notices those by itself, and the network would
+        have a hard time with the jump: right next to the goal it can still take very long.
+        """
+        now = torch.randint(len(self), (count,))
+        half = count // 2
+        goals = torch.cat([self.places_it_got_to(now[:half]), self.places_around_it(now[half:])])
+        futures = self.futures[now]
+        _, robots, moments, _ = futures.shape
+
+        there = at_goal(futures, goals[:, None, None])
+        arrived, when = there.any(dim=2), there.float().argmax(dim=2)
+        end = futures[:, :, -1]
+        with torch.no_grad():
+            seen = self.see(end.flatten(0, 1), goals.repeat_interleave(robots, dim=0))
+            rest = network(seen).view(count, robots).clamp(0, NEVER)
+        rest[end[..., 3] < FALL_HEIGHT] = FELL
+        gone = torch.tensor((moments - 1) * STEP)
+        cost = waiting(gone) + torch.exp(-gone / PATIENCE) * rest
+        cost = torch.where(arrived, waiting(when * STEP), cost).amin(dim=1)
+        begin = futures[:, 0, 0]
+        not_yet = ~at_goal(begin, goals)
+        return self.see(begin[not_yet], goals[not_yet]), cost[not_yet]
+
+    def see(self, situations, goals):
+        return features(situations, goals, self.symmetry, self.axis)
 
 
 class ValueNetwork(nn.Module):
@@ -105,8 +109,8 @@ class ValueNetwork(nn.Module):
             nn.ELU(),
             nn.Linear(width, 1),
         )
-        with torch.no_grad():
-            self.net[-1].bias.fill_(NEVER / 2)
+        with torch.no_grad():  # nothing works until somebody shows that it does
+            self.net[-1].bias.fill_(NEVER)
 
     def forward(self, seen):
         return self.net(seen).squeeze(-1)
@@ -120,25 +124,23 @@ class ValueNetwork(nn.Module):
         save_weights(path, matrices | {"symmetry": [symmetry], "axis": [axis]})
 
 
-def fit(seen, cost, steps=4000, batch=2048, seed=0, optimism=0.7, network=None):
-    """Trains a network on examples, each of them also seen in a mirror.
-
-    optimism: 0.5 learns the mean outcome. Above that, the better outcomes count more: the next plan
-    can copy what went well.
-    """
+def fit(memory, steps=20000, batch=1024, seed=0, network=None):
+    """Trains a network, or goes on training one."""
     torch.manual_seed(seed)
-    network = network or ValueNetwork()
-    seen = torch.as_tensor(np.concatenate([seen, mirrored(seen)]))
-    cost = torch.as_tensor(np.concatenate([cost, cost]).astype(np.float32))
+    network = ValueNetwork() if network is None else copy.deepcopy(network)
+    steady = copy.deepcopy(network)  # says what the rest will cost. It follows slowly
     optimizer = torch.optim.Adam(network.parameters(), lr=1e-3)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=5e-5)
     for _ in range(steps):
-        pick = torch.randint(len(seen), (batch,))
-        error = cost[pick] - network(seen[pick])
-        weight = torch.where(error < 0, optimism, 1 - optimism)
-        loss = (weight * error**2).mean()
+        seen, cost = memory.lessons(batch, steady)
+        if torch.rand(()) < 0.5:
+            seen = mirrored(seen)
+        loss = nn.functional.mse_loss(network(seen), cost)
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
         schedule.step()
+        with torch.no_grad():
+            for slow, fast in zip(steady.parameters(), network.parameters(), strict=True):
+                slow.lerp_(fast, 0.01)
     return network

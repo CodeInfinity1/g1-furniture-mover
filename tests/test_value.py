@@ -30,7 +30,7 @@ def test_cpp_and_pytorch_agree(tmp_path, symmetry, axis):
     value = Value(str(tmp_path / "value.bin"))
     many, goals = random_situations(50)
     with torch.no_grad():
-        wanted = net(torch.tensor(features(many, goals, symmetry, axis))).squeeze(1).numpy()
+        wanted = net(features(many, goals, symmetry, axis)).squeeze(1).numpy()
     got = [value.seconds_left(list(s), tuple(g)) for s, g in zip(many, goals, strict=True)]
     np.testing.assert_allclose(got, wanted, atol=2e-5)
 

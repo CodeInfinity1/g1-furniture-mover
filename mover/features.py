@@ -7,13 +7,13 @@ straight ahead. So the network never has to learn that north and south are the s
 src/value.cpp has the same formulas in C++, for the planner. tests/test_value.py compares them.
 """
 
-import numpy as np
+import torch
 
 FEATURES = 16
 SITUATION = 15
 
 # which features change their sign when everything is mirrored, left to right
-_FLIPPED = [1, 3, 6, 8, 9, 11, 12, 14]
+_FLIP = torch.tensor([1, -1, 1, -1, 1, 1, -1, 1, -1, -1, 1, -1, -1, 1, -1, 1], dtype=torch.float32)
 
 
 def features(situations, goals, symmetry, axis):
@@ -22,11 +22,11 @@ def features(situations, goals, symmetry, axis):
     symmetry: how often the object looks the same while it turns once (a box: 4).
     axis: direction of the line along which the object can be mirrored, in its own frame.
     """
-    s = np.asarray(situations, dtype=np.float64)
-    goal = np.asarray(goals) - s[:, 9:11]
-    left_to_go = np.linalg.norm(goal, axis=1)
-    ahead = np.arctan2(goal[:, 1], goal[:, 0])
-    c, d = np.cos(ahead), np.sin(ahead)
+    s = torch.as_tensor(situations)
+    goal = torch.as_tensor(goals, dtype=s.dtype) - s[:, 9:11]
+    left_to_go = goal.norm(dim=1)
+    ahead = torch.atan2(goal[:, 1], goal[:, 0])
+    c, d = ahead.cos(), ahead.sin()
 
     def seen(x, y):
         return c * x + d * y, -d * x + c * y
@@ -39,11 +39,11 @@ def features(situations, goals, symmetry, axis):
     columns = [
         robot[0] / 2,
         robot[1] / 2,
-        np.cos(facing),
-        np.sin(facing),
+        facing.cos(),
+        facing.sin(),
         left_to_go / 2,
-        np.cos(object_facing),
-        np.sin(object_facing),
+        object_facing.cos(),
+        object_facing.sin(),
         walking[0],
         walking[1],
         s[:, 6],
@@ -54,11 +54,9 @@ def features(situations, goals, symmetry, axis):
         5 * s[:, 8],
         10 * (s[:, 3] - 0.75),
     ]
-    return np.stack(columns, axis=1).astype(np.float32)
+    return torch.stack(columns, dim=1).float()
 
 
 def mirrored(seen):
     """The features of the same scene in a mirror."""
-    other = seen.copy()
-    other[:, _FLIPPED] *= -1
-    return other
+    return seen * _FLIP
