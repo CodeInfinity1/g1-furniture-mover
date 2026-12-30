@@ -1,8 +1,8 @@
 """Makes the files in assets/ from a copy of Sumo: python tools/import_sumo.py path/to/sumo
 
-The physics stays the same. Only the 3D models get smaller: the visible parts of the robot and of the
-chair keep about a tenth of their triangles, and the chair's two collision shapes keep only as many
-corners as they need to stay within 3 mm. Needs trimesh, scipy and fast-simplification.
+The physics stays the same. Only the 3D models get smaller: the visible parts of the robot and of
+the chair keep about a tenth of their triangles, and the chair's two collision shapes keep only as
+many corners as they need to stay within 3 mm. Needs trimesh, scipy and fast-simplification.
 """
 
 import argparse

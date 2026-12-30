@@ -16,8 +16,11 @@ inline Lanes exp_of_negative(Lanes x) {
     const Lanes whole = __builtin_convertvector(n, Lanes);
     const Lanes r = x - whole * 0.693359375f + whole * 2.12194440e-4f;
     const Lanes power =
-        1.0f + r * (1.0f + r * (0.5f + r * (1.0f / 6 + r * (1.0f / 24 + r * (1.0f / 120 + r / 720.0f)))));
+        1.0f +
+        r * (1.0f + r * (0.5f + r * (1.0f / 6 + r * (1.0f / 24 + r * (1.0f / 120 + r / 720.0f)))));
     return power * reinterpret_cast<Lanes>((n + 127) << 23);
 }
 
-inline Lanes elu(Lanes x) { return x > 0.0f ? x : exp_of_negative(x) - 1.0f; }
+inline Lanes elu(Lanes x) {
+    return x > 0.0f ? x : exp_of_negative(x) - 1.0f;
+}

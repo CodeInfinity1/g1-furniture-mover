@@ -6,7 +6,7 @@ import numpy as np
 
 
 def save_weights(path, matrices):
-    """matrices: name -> array with one or two dimensions. A vector becomes a matrix with one row."""
+    """matrices: name -> array with one or two dimensions. A vector becomes a one-row matrix."""
     with open(path, "wb") as file:
         file.write(struct.pack("<I", len(matrices)))
         for name, matrix in matrices.items():

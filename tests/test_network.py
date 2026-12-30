@@ -26,8 +26,14 @@ def test_the_answer_does_not_depend_on_the_other_robots(reference, robots):
 
 def test_elu_is_right_from_very_negative_to_positive(tmp_path):
     # the first layer copies the input, so the second one shows the activation
-    save_weights(tmp_path / "copy.bin", {f"net.{i}.{k}": v for i in (0, 2) for k, v in
-                                         {"weight": np.eye(1), "bias": np.zeros(1)}.items()})
+    save_weights(
+        tmp_path / "copy.bin",
+        {
+            f"net.{i}.{k}": v
+            for i in (0, 2)
+            for k, v in {"weight": np.eye(1), "bias": np.zeros(1)}.items()
+        },
+    )
     x = np.concatenate([np.linspace(-120, 5, 2001), [-1e-6, 0, 1e-6]]).astype(np.float32)[:, None]
     wanted = np.where(x > 0, x, np.expm1(x.astype(np.float64)))
     np.testing.assert_allclose(Network(str(tmp_path / "copy.bin"), "net").run(x), wanted, atol=3e-7)
