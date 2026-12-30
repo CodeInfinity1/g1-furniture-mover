@@ -19,4 +19,10 @@
       <geom name="table_leg4" class="leg" pos="-0.52 -0.32 0.375"/>
     </body>
   </worldbody>
+  <keyframe>
+    <key name="start" qpos="-2 0 0.76 1 0 0 0
+                            -0.312 0 0 0.669 -0.363 0  -0.312 0 0 0.669 -0.363 0
+                            0 0 0  0.2 0.2 0 0.6 0 0 0  0.2 -0.2 0 0.6 0 0 0
+                            -1 0 0 1 0 0 0"/>
+  </keyframe>
 </mujoco>
