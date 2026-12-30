@@ -12,6 +12,7 @@
 #include "curve.hpp"
 #include "network.hpp"
 #include "simulation.hpp"
+#include "task.hpp"
 
 namespace py = pybind11;
 using Floats = py::array_t<float, py::array::c_style | py::array::forcecast>;
@@ -53,6 +54,19 @@ const Scene& scene(const std::string& name) {
 const Walker& walker() {
     static const Walker w(home + "/models/walker.bin");
     return w;
+}
+
+std::vector<std::pair<double, double>> ranges(const Task& task) {
+    std::vector<std::pair<double, double>> all;
+    for (const Knob& knob : task.knobs()) all.emplace_back(knob.low, knob.high);
+    return all;
+}
+
+double cost(const Task& task, const Simulation& sim, const Numbers& command) {
+    if (command.size() < 3) throw py::value_error("a command has at least 3 numbers");
+    Numbers full = task.rest();  // arms that are not mentioned stay down
+    std::copy_n(command.begin(), std::min(command.size(), full.size()), full.begin());
+    return task.cost(sim.data(), full.data());
 }
 
 Action to_action(const std::vector<float>& numbers) {
@@ -109,6 +123,18 @@ PYBIND11_MODULE(_core, m) {
         });
 
     m.def("set_home", [](const std::string& folder) { home = folder; });
+
+    py::class_<Task>(m, "Task", "An object that has to go somewhere, or a door to walk through.")
+        .def(py::init([](const std::string& name) { return Task(scene(name), walker()); }),
+             py::arg("scene"))
+        .def_property(
+            "goal", [](const Task& t) { return std::make_pair(t.goal()[0], t.goal()[1]); },
+            [](Task& t, std::pair<double, double> goal) { t.set_goal(goal.first, goal.second); })
+        .def("set_speed_limits", &Task::set_speed_limits, py::arg("backward"), py::arg("forward"),
+             py::arg("sideways"), py::arg("turning"))
+        .def_property_readonly("knobs", &ranges, "Lowest and highest value of every number.")
+        .def("done", [](const Task& t, const Simulation& sim) { return t.done(sim.data()); })
+        .def("cost", &cost, py::arg("simulation"), py::arg("command"), "Of one moment.");
 
     py::class_<Simulation>(m, "Simulation", "One robot in one scene, doing as it is told.")
         .def(py::init([](const std::string& name, bool planning) {
