@@ -1,0 +1,48 @@
+import numpy as np
+import pytest
+
+from mover import Planner, Simulation, Task, run
+
+
+def small_planner(task, **more):
+    return Planner(task, samples=16, horizon=1.0, **more)
+
+
+def test_ends_when_the_job_is_done():
+    sim, task = Simulation("box"), Task("box")
+    episode = run(sim, task, small_planner(task), limit=20)
+    assert episode.done and not episode.fell
+    assert task.done(sim)
+    assert episode.time == pytest.approx(sim.time)
+    assert len(episode.planning) == pytest.approx(episode.time / 0.05, abs=1)
+    assert all(seconds > 0 for seconds in episode.planning)
+
+
+def test_ends_when_the_time_is_up():
+    sim, task = Simulation("box"), Task("box")
+    task.goal = (50, 0)
+    episode = run(sim, task, small_planner(task), limit=0.5)
+    assert not episode.done and not episode.fell
+    assert episode.time == pytest.approx(0.5)
+
+
+def test_ends_when_the_robot_falls():
+    sim, task = Simulation("box"), Task("box")
+    qvel = sim.qvel
+    qvel[3] = 15
+    sim.set_state(sim.qpos, qvel)
+    episode = run(sim, task, small_planner(task), limit=5)
+    assert episode.fell and not episode.done
+    assert episode.time < 2
+
+
+@pytest.mark.parametrize("limit", [0.5, 0.51])
+def test_can_be_recorded(limit):
+    sim, task = Simulation("box"), Task("box")
+    task.goal = (50, 0)
+    start = sim.qpos
+    episode = run(sim, task, small_planner(task), limit=limit, record=True)
+    assert episode.states.shape == (26, len(start))  # every 20 ms, and the start
+    np.testing.assert_array_equal(episode.states[0], start)
+    if limit == 0.5:
+        np.testing.assert_array_equal(episode.states[-1], sim.qpos)

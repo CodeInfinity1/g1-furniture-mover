@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "curve.hpp"
+#include "episode.hpp"
 #include "network.hpp"
-#include "planner.hpp"
 #include "simulation.hpp"
 #include "task.hpp"
 
@@ -128,6 +128,15 @@ void plan(Planner& planner, const Simulation& sim) {
     planner.plan(sim.data().time, sim.data().qpos, sim.data().qvel, sim.last_action());
 }
 
+Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double limit, double plan_every,
+                    bool record) {
+    EpisodeSettings settings;
+    settings.limit = limit;
+    settings.plan_every = plan_every;
+    settings.record = record;
+    return run(sim, task, planner, settings);
+}
+
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
@@ -204,4 +213,22 @@ PYBIND11_MODULE(_core, m) {
         .def_property_readonly("last_action", [](const Simulation& s) {
             return std::vector<float>(s.last_action().begin(), s.last_action().end());
         });
+
+    py::class_<Episode>(m, "Episode", "How one try at a job went.")
+        .def_readonly("done", &Episode::done)
+        .def_readonly("fell", &Episode::fell)
+        .def_readonly("time", &Episode::time, "Seconds until it ended.")
+        .def_readonly("planning", &Episode::planning, "Seconds that every plan took.")
+        .def_property_readonly(
+            "states",
+            [](const Episode& e) {
+                const auto size = static_cast<py::ssize_t>(e.states.size());
+                const py::ssize_t shape[] = {size / e.state_size, e.state_size};
+                return py::array_t<double>(shape, e.states.data());
+            },
+            "The robot's and the object's position every 20 ms, if they were recorded.");
+
+    m.def("run", &run_episode, py::arg("simulation"), py::arg("task"), py::arg("planner"), py::kw_only(),
+          py::arg("limit") = 30.0, py::arg("plan_every") = 0.05, py::arg("record") = false,
+          py::call_guard<py::gil_scoped_release>(), "Plan and walk until the job is done.");
 }
