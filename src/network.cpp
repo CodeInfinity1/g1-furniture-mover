@@ -15,26 +15,21 @@ std::uint32_t read_int(std::istream& in) {
     return value;
 }
 
-// y = weight * x + bias. Four rows at a time, so that the processor always has something to add.
+// y = weight * x + bias, for `kRows` rows. With eight of them the processor always has an addition to
+// start while the others finish.
+template <int kRows>
+void multiply_rows(const float* weight, const float* bias, int cols, const Lanes* x, Lanes* y) {
+    Lanes sum[kRows];
+    for (int r = 0; r < kRows; ++r) sum[r] = Lanes{} + bias[r];
+    for (int i = 0; i < cols; ++i)
+        for (int r = 0; r < kRows; ++r) sum[r] += weight[r * cols + i] * x[i];
+    for (int r = 0; r < kRows; ++r) y[r] = sum[r];
+}
+
 void multiply(const float* weight, const float* bias, int rows, int cols, const Lanes* x, Lanes* y) {
     int r = 0;
-    for (; r + 4 <= rows; r += 4) {
-        const float *w0 = weight + r * cols, *w1 = w0 + cols, *w2 = w1 + cols, *w3 = w2 + cols;
-        Lanes a = Lanes{} + bias[r], b = Lanes{} + bias[r + 1];
-        Lanes c = Lanes{} + bias[r + 2], d = Lanes{} + bias[r + 3];
-        for (int i = 0; i < cols; ++i) {
-            a += w0[i] * x[i];
-            b += w1[i] * x[i];
-            c += w2[i] * x[i];
-            d += w3[i] * x[i];
-        }
-        y[r] = a, y[r + 1] = b, y[r + 2] = c, y[r + 3] = d;
-    }
-    for (; r < rows; ++r) {
-        Lanes sum = Lanes{} + bias[r];
-        for (int i = 0; i < cols; ++i) sum += weight[r * cols + i] * x[i];
-        y[r] = sum;
-    }
+    for (; r + 8 <= rows; r += 8) multiply_rows<8>(weight + r * cols, bias + r, cols, x, y + r);
+    for (; r < rows; ++r) multiply_rows<1>(weight + r * cols, bias + r, cols, x, y + r);
 }
 
 }  // namespace
