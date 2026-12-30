@@ -10,25 +10,36 @@ def starts(scene, count):
 
 
 @pytest.mark.parametrize("scene", ["box", "chair", "table"])
-def test_robots_play_with_the_object(scene):
-    tries = play(scene, starts(scene, 16), seconds=15, seed=1)
-    assert len(tries) == 16
-    upright = [t for t in tries if t.shape == (151, 15)]  # every 0.1 s, and the start
-    assert len(upright) >= 14  # hardly anybody falls
-    pushed = [np.linalg.norm(t[-1, 9:11] - t[0, 9:11]) > 0.3 for t in upright]
-    assert np.mean(pushed) > 0.5
-    away = [np.linalg.norm(t[:, :2] - t[:, 9:11], axis=1).max() for t in upright]
-    assert max(away) < 4  # nobody walks off
+def test_eight_robots_try_something_and_all_go_on_from_one_of_them(scene):
+    games = play(scene, starts(scene, 4), rounds=6, ahead=1.5, seed=1)
+    assert games.shape == (4, 6, 8, 16, 15)  # every 0.1 s, and the start
+    begin, end = games[:, :, :, 0], games[:, :, :, -1]
+    assert (begin == begin[:, :, :1]).all()
+    assert (np.ptp(end[..., 0], axis=2) > 0.1).all()  # then every robot does something else
+    for game in range(4):
+        for later in range(1, 6):
+            assert (end[game, later - 1] == begin[game, later, 0]).all(axis=1).any()
 
 
-def test_a_fall_ends_the_game():
+def test_they_push_the_object_around_and_stay_with_it():
+    games = play("box", starts("box", 8), rounds=20, seed=1)
+    begin = games[:, :, 0, 0]
+    assert np.linalg.norm(begin[:, -1, 9:11] - begin[:, 0, 9:11], axis=1).mean() > 0.5
+    assert np.linalg.norm(begin[..., :2] - begin[..., 9:11], axis=2).max() < 4
+    assert (games[..., 3] > 0.6).mean() > 0.98  # hardly anybody falls
+
+
+def test_who_falls_stays_there_and_the_others_go_on():
     qpos = Simulation("box").qpos
-    qpos[4] = 0.9  # lying on its side, more or less
-    (tried,) = play("box", [qpos], seconds=5, seed=0)
-    assert len(tried) < 20
+    qpos[4] = 0.35  # about to fall over; some moves might save it
+    (game,) = play("box", [qpos], rounds=4, seed=0)
+    fell = game[..., 3] < 0.6
+    assert fell.any()
+    np.testing.assert_array_equal(fell, np.maximum.accumulate(fell, axis=2))
+    assert not fell[:, :, 0].any()
 
 
-def test_playing_can_be_repeated():
-    first, again = (play("box", starts("box", 3), seconds=2, seed=7) for _ in range(2))
-    for a, b in zip(first, again, strict=True):
-        np.testing.assert_array_equal(a, b)
+def test_playing_can_be_repeated_with_any_number_of_threads():
+    first, again = (play("box", starts("box", 3), rounds=2, seed=7, threads=t) for t in (1, 2))
+    np.testing.assert_array_equal(first, again)
+    assert (first != play("box", starts("box", 3), rounds=2, seed=8)).any()

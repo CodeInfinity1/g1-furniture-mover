@@ -137,25 +137,26 @@ py::array_t<double> to_array(const std::vector<Situation>& many) {
     return py::array_t<double>(shape, reinterpret_cast<const double*>(many.data()));
 }
 
-std::vector<py::array_t<double>> play_for_a_while(const std::string& name,
-                                                  const std::vector<Numbers>& starts, double seconds,
-                                                  int seed) {
+py::array_t<double> play_games(const std::string& name, const std::vector<Numbers>& starts, int rounds,
+                               double ahead, int threads, int seed) {
     for (const auto& start : starts)
         if (static_cast<int>(start.size()) != scene(name).planning()->nq)
             throw py::value_error("a start is the qpos of its scene");
     PlaySettings settings;
-    settings.seconds = seconds;
+    settings.rounds = rounds;
+    settings.ahead = ahead;
+    settings.threads = threads;
     settings.seed = seed;
-    std::vector<std::vector<Situation>> stories;
+    std::vector<Situation> all;
     {
         const Scene& where = scene(name);
         const Walker& who = walker();
         py::gil_scoped_release release;
-        stories = play(where, who, starts, settings);
+        all = play(where, who, starts, settings);
     }
-    std::vector<py::array_t<double>> all;
-    for (const auto& story : stories) all.push_back(to_array(story));
-    return all;
+    const py::ssize_t shape[] = {static_cast<py::ssize_t>(starts.size()), rounds, kLanes,
+                                 settings.looks(), Situation::kSize};
+    return py::array_t<double>(shape, reinterpret_cast<const double*>(all.data()));
 }
 
 Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double limit, double plan_every,
@@ -285,9 +286,11 @@ PYBIND11_MODULE(_core, m) {
             },
             "The robot's and the object's position every 20 ms, if they were recorded.");
 
-    m.def("play", &play_for_a_while, py::arg("scene"), py::arg("starts"), py::kw_only(),
-          py::arg("seconds") = 30.0, py::arg("seed") = 0,
-          "Let robots walk around and bump into the object. Returns their situations every 0.1 s.");
+    m.def("play", &play_games, py::arg("scene"), py::arg("starts"), py::kw_only(),
+          py::arg("rounds") = 20, py::arg("ahead") = 1.5, py::arg("threads") = 0, py::arg("seed") = 0,
+          "Let robots walk around and bump into the object. In every round eight of them start from the "
+          "same moment, and then all go on from where one of them ended up. Returns their situations "
+          "every 0.1 s: [game, round, robot, moment, number].");
 
     m.def("run", &run_episode, py::arg("simulation"), py::arg("task"), py::arg("planner"), py::kw_only(),
           py::arg("limit") = 30.0, py::arg("plan_every") = 0.05, py::arg("record") = false,

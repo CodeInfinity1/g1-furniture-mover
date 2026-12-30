@@ -48,8 +48,8 @@ def around(scene, degrees, distance, rng):
 def anywhere(scene, rng, easy=False):
     """For practice: the robot stands anywhere around the object, and faces anywhere.
 
-    easy: the object is roughly between the robot and the goal, which is all that the paper's planner
-    can deal with.
+    easy: the object is roughly between the robot and the goal. The paper's planner can only deal
+    with those.
     """
     task = Task(scene)
     while True:
