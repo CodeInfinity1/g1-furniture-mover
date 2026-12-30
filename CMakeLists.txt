@@ -24,7 +24,7 @@ file(GLOB MUJOCO_LIBRARY ${MUJOCO_DIR}/libmujoco.*)
 list(GET MUJOCO_LIBRARY 0 MUJOCO_LIBRARY)
 find_package(pybind11 CONFIG REQUIRED)
 
-add_library(mover STATIC src/curve.cpp src/network.cpp src/scene.cpp src/simulation.cpp
+add_library(mover STATIC src/curve.cpp src/network.cpp src/pool.cpp src/scene.cpp src/simulation.cpp
             src/walker.cpp)
 target_include_directories(mover PUBLIC src ${MUJOCO_DIR}/include)
 target_link_libraries(mover PUBLIC ${MUJOCO_LIBRARY} Threads::Threads)
@@ -50,3 +50,11 @@ else()
   set_target_properties(_core PROPERTIES INSTALL_RPATH "$ORIGIN/../mujoco")
 endif()
 install(TARGETS _core DESTINATION mover)
+
+option(MOVER_TESTS "Build the C++ tests" OFF)
+if(MOVER_TESTS)
+  enable_testing()
+  add_executable(test_pool tests/cpp/test_pool.cpp)
+  target_link_libraries(test_pool PRIVATE mover)
+  add_test(NAME pool COMMAND test_pool)
+endif()
