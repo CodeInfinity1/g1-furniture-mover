@@ -9,8 +9,8 @@ def _upright(angle):
     return [np.cos(angle / 2), 0, 0, np.sin(angle / 2)]
 
 
-def _place(scene, rng, robot, facing, object=None, object_facing=0.0):
-    sim = Simulation(scene)
+def _place(scene, rng, robot, facing, object=None, object_facing=0.0, **surprise):
+    sim = Simulation(scene, **surprise)
     qpos = sim.qpos
     qpos[:2], qpos[3:7] = robot, _upright(facing)
     qpos[7:36] += rng.normal(0, 0.02, 29)  # no two robots stand in exactly the same way
@@ -20,23 +20,25 @@ def _place(scene, rng, robot, facing, object=None, object_facing=0.0):
     return sim
 
 
-def like_the_paper(scene, rng):
-    """The object is right in front of the robot, and has to go straight ahead."""
+def like_the_paper(scene, rng, **surprise):
+    """The object is right in front of the robot, and has to go straight ahead.
+
+    surprise: weight and grip of the object, if they are not what the planner thinks they are.
+    """
     x, y = Simulation(scene).qpos[:2] + rng.uniform(-0.05, 0.05, 2)
     facing = np.radians(rng.uniform(-5, 5))
     if scene == "door":
         return _place(scene, rng, (x, y), facing), Task(scene)
-    return _place(scene, rng, (x, y), facing, (-1, 0), 0.0), Task(scene)
+    return _place(scene, rng, (x, y), facing, (-1, 0), 0.0, **surprise), Task(scene)
 
 
-def around(scene, degrees, distance, rng):
+def around(scene, degrees, distance, rng, **surprise):
     """The same, but the goal is in any direction (0: straight ahead, 90: to the left of the robot),
     and the object is turned in any way."""
     robot = np.array([-2.0, 0.0]) + rng.uniform(-0.1, 0.1, 2)
     while True:
-        sim = _place(
-            scene, rng, robot, np.radians(rng.uniform(-15, 15)), (-1, 0), rng.uniform(-np.pi, np.pi)
-        )
+        facing, object_facing = np.radians(rng.uniform(-15, 15)), rng.uniform(-np.pi, np.pi)
+        sim = _place(scene, rng, robot, facing, (-1, 0), object_facing, **surprise)
         if not sim.touching:
             break
     task = Task(scene)

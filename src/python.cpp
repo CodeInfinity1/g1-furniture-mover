@@ -206,6 +206,7 @@ PYBIND11_MODULE(_core, m) {
             [](Task& t, std::pair<double, double> goal) { t.set_goal(goal.first, goal.second); })
         .def_property_readonly("symmetry", &Task::symmetry)
         .def_property_readonly("axis", &Task::axis)
+        .def_property_readonly("scene", &Task::scene)
         .def("set_speed_limits", &Task::set_speed_limits, py::arg("backward"), py::arg("forward"),
              py::arg("sideways"), py::arg("turning"))
         .def_property_readonly("knobs", &ranges, "Lowest and highest value of every number.")
