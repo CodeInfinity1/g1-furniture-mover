@@ -26,10 +26,11 @@ def test_like_the_paper_is_almost_its_start(scene):
 
 
 @pytest.mark.parametrize("scene", ["box", "chair", "table"])
-def test_anywhere_really_means_anywhere(scene):
+@pytest.mark.parametrize("easy", [False, True])
+def test_anywhere_really_means_anywhere(scene, easy):
     bearings, distances = [], []
     for seed in range(60):
-        sim, task = anywhere(scene, np.random.default_rng(seed))
+        sim, task = anywhere(scene, np.random.default_rng(seed), easy)
         assert not sim.touching
         assert not task.done(sim)
         now = situation(sim)
@@ -37,8 +38,10 @@ def test_anywhere_really_means_anywhere(scene):
         angle = np.diff(np.arctan2(ways[:, 1], ways[:, 0]))[0]
         bearings.append(np.degrees(angle) % 360)
         distances.append(np.linalg.norm(ways[1]))
-    # the robot starts on every side of the object, seen from the goal
-    assert len(np.unique(np.array(bearings) // 45)) == 8
+    if easy:  # the object is between the robot and the goal
+        assert np.abs(np.array(bearings) - 180).max() < 36
+    else:  # the robot starts on every side of the object, seen from the goal
+        assert len(np.unique(np.array(bearings) // 45)) == 8
     assert 0.3 < min(distances) and max(distances) < 2.6
 
 

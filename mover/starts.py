@@ -45,17 +45,22 @@ def around(scene, degrees, distance, rng):
     return sim, task
 
 
-def anywhere(scene, rng):
-    """For practice: the robot stands anywhere around the object, and faces anywhere."""
+def anywhere(scene, rng, easy=False):
+    """For practice: the robot stands anywhere around the object, and faces anywhere.
+
+    easy: the object is roughly between the robot and the goal, which is all that the paper's planner
+    can deal with.
+    """
     task = Task(scene)
     while True:
-        bearing, way = rng.uniform(-np.pi, np.pi, 2)
+        way = rng.uniform(-np.pi, np.pi)  # from the object to the goal
+        bearing = way + np.pi + rng.uniform(-1, 1) * (np.radians(35) if easy else np.pi)
         away, distance = rng.uniform(0.6, 2.4), rng.uniform(0.35, 2.4)
         sim = _place(
             scene,
             rng,
             (away * np.cos(bearing), away * np.sin(bearing)),
-            rng.uniform(-np.pi, np.pi),
+            bearing + np.pi + rng.uniform(-1, 1) * (np.radians(60) if easy else np.pi),
             (0, 0),
             rng.uniform(-np.pi, np.pi),
         )
