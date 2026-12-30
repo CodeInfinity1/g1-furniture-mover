@@ -1,6 +1,11 @@
 """A humanoid robot that moves furniture. The planner itself is in src/, in C++."""
 
+import os
+import platform
 from pathlib import Path
+
+if platform.system() == "Linux" and not os.environ.get("DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")  # so that films can be made without a screen
 
 import mujoco  # noqa: F401  loads the library that _core needs
 

@@ -39,13 +39,16 @@ PLANNERS = {
 DIRECTIONS = tuple(range(0, 360, 45))
 
 
-def make_planner(name, task, threads=1, seed=0, value=None):
+def make_planner(name, task, value=None, **settings):
     """Returns the planner, and how many seconds pass between two plans."""
+    settings = {"threads": 1} | settings
     if name in ("paper", "paper_fast"):
         if name == "paper":
             task.set_speed_limits(-0.25, 0.25, 0.25, 0.1)
-        return Planner(task, threads=threads, seed=seed, **PAPER), 0.05
-    planner = Planner(task, threads=threads, seed=seed, **SMALL)
+        return Planner(task, **PAPER, **settings), 0.05
+    if name not in ("small", "network"):
+        raise ValueError(f"{name} does not plan")
+    planner = Planner(task, **SMALL, **settings)
     if name == "network":
         planner.use(Value(str(value or HOME / "models" / f"{task.scene}.bin")))
     return planner, 0.1
