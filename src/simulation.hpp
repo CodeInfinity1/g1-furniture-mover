@@ -1,0 +1,29 @@
+// One robot in one scene, doing as it is told.
+#pragma once
+
+#include "scene.hpp"
+#include "walker.hpp"
+
+class Simulation {
+public:
+    // planning: use the scene's cheaper copy. The scene and the walker have to outlive this.
+    Simulation(const Scene& scene, const Walker& walker, bool planning = false);
+
+    void reset();
+    void set_state(const double* qpos, const double* qvel, const Action& last_action);
+
+    // One step of the simulator. Every 20 ms the walking policy decides again.
+    void step(const Command& command);
+
+    const mjModel* model() const { return model_; }
+    const mjData& data() const { return *data_; }
+    const Action& last_action() const { return last_; }
+    bool fell() const { return data_->qpos[2] < 0.6; }
+
+private:
+    const mjModel* model_;
+    const Walker& walker_;
+    Data data_;
+    Action last_{};
+    int steps_ = 0;  // since the last decision
+};

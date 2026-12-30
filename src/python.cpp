@@ -4,12 +4,17 @@
 #include <pybind11/stl.h>
 
 #include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
 #include <vector>
 
 #include "network.hpp"
+#include "simulation.hpp"
 
 namespace py = pybind11;
 using Floats = py::array_t<float, py::array::c_style | py::array::forcecast>;
+using Numbers = std::vector<double>;
 
 namespace {
 
@@ -34,6 +39,46 @@ py::array_t<float> run_network(const Network& network, const Floats& in) {
     return out;
 }
 
+std::string home;  // the folder with assets/ and models/, see mover/__init__.py
+
+// Scenes and the walking policy never change, so everyone shares one copy.
+const Scene& scene(const std::string& name) {
+    static std::map<std::string, std::unique_ptr<Scene>> loaded;
+    auto& s = loaded[name];
+    if (!s) s = std::make_unique<Scene>(home + "/assets", name);
+    return *s;
+}
+
+const Walker& walker() {
+    static const Walker w(home + "/models/walker.bin");
+    return w;
+}
+
+Action to_action(const std::vector<float>& numbers) {
+    if (numbers.size() != kJoints) throw py::value_error("an action has 29 numbers");
+    Action a;
+    std::copy(numbers.begin(), numbers.end(), a.begin());
+    return a;
+}
+
+void set_state(Simulation& sim, const Numbers& qpos, const Numbers& qvel,
+               const std::vector<float>& last_action) {
+    if (static_cast<int>(qpos.size()) != sim.model()->nq ||
+        static_cast<int>(qvel.size()) != sim.model()->nv)
+        throw py::value_error("the state has the wrong size");
+    sim.set_state(qpos.data(), qvel.data(), to_action(last_action));
+}
+
+void walk(Simulation& sim, const Numbers& command, double seconds) {
+    const Command c = Command::from(command.data(), static_cast<int>(command.size()));
+    const long steps = std::lround(seconds / sim.model()->opt.timestep);
+    for (long i = 0; i < steps; ++i) sim.step(c);
+}
+
+py::array_t<double> numbers(const double* values, int count) {
+    return py::array_t<double>(count, values);
+}
+
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
@@ -45,4 +90,27 @@ PYBIND11_MODULE(_core, m) {
         .def_property_readonly("inputs", &Network::inputs)
         .def_property_readonly("outputs", &Network::outputs)
         .def("run", &run_network, "One answer per row.");
+
+    m.def("set_home", [](const std::string& folder) { home = folder; });
+
+    py::class_<Simulation>(m, "Simulation", "One robot in one scene, doing as it is told.")
+        .def(py::init([](const std::string& name, bool planning) {
+                 return std::make_unique<Simulation>(scene(name), walker(), planning);
+             }),
+             py::arg("scene"), py::arg("planning") = false)
+        .def("reset", &Simulation::reset)
+        .def("set_state", &set_state, py::arg("qpos"), py::arg("qvel"),
+             py::arg("last_action") = std::vector<float>(kJoints))
+        .def("walk", &walk, py::arg("command"), py::arg("seconds"),
+             "command: forward and left (m/s), turning (rad/s), then 4 or 8 arm joints if you want.")
+        .def_property_readonly("time", [](const Simulation& s) { return s.data().time; })
+        .def_property_readonly("step", [](const Simulation& s) { return s.model()->opt.timestep; })
+        .def_property_readonly("shapes", [](const Simulation& s) { return s.model()->ngeom; })
+        .def_property_readonly("qpos",
+                               [](const Simulation& s) { return numbers(s.data().qpos, s.model()->nq); })
+        .def_property_readonly("qvel",
+                               [](const Simulation& s) { return numbers(s.data().qvel, s.model()->nv); })
+        .def_property_readonly("last_action", [](const Simulation& s) {
+            return std::vector<float>(s.last_action().begin(), s.last_action().end());
+        });
 }
