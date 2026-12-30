@@ -19,6 +19,7 @@ public:
     const mjData& data() const { return *data_; }
     const Action& last_action() const { return last_; }
     bool fell() const { return data_->qpos[2] < 0.6; }
+    bool touching() const;  // the object or the door
 
 private:
     const mjModel* model_;

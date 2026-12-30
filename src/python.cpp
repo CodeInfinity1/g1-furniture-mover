@@ -230,6 +230,8 @@ PYBIND11_MODULE(_core, m) {
              "command: forward and left (m/s), turning (rad/s), then 4 or 8 arm joints if you want.")
         .def_property_readonly("time", [](const Simulation& s) { return s.data().time; })
         .def_property_readonly("step", [](const Simulation& s) { return s.model()->opt.timestep; })
+        .def_property_readonly("touching", &Simulation::touching,
+                               "The object, with any part of the robot.")
         .def_property_readonly("shapes", [](const Simulation& s) { return s.model()->ngeom; })
         .def_property_readonly("qpos",
                                [](const Simulation& s) { return numbers(s.data().qpos, s.model()->nq); })

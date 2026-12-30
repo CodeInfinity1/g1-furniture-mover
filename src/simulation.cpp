@@ -36,3 +36,17 @@ void Simulation::step(const Command& command) {
     mj_step(model_, data_.get());
     --steps_;
 }
+
+bool Simulation::touching() const {
+    // Everything the robot consists of comes before the object, and the floor belongs to neither.
+    const int object = mj_name2id(model_, mjOBJ_BODY, "object"),
+              door = mj_name2id(model_, mjOBJ_BODY, "door");
+    const int thing = object >= 0 ? object : door;
+    for (int c = 0; c < data_->ncon; ++c) {
+        const int a = model_->geom_bodyid[data_->contact[c].geom[0]];
+        const int b = model_->geom_bodyid[data_->contact[c].geom[1]];
+        const int other = a == thing ? b : b == thing ? a : 0;
+        if (other > 0 && model_->body_rootid[other] == 1) return true;
+    }
+    return false;
+}
