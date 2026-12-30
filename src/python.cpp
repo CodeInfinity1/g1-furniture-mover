@@ -245,6 +245,14 @@ PYBIND11_MODULE(_core, m) {
         .def_readonly("time", &Episode::time, "Seconds until it ended.")
         .def_readonly("planning", &Episode::planning, "Seconds that every plan took.")
         .def_property_readonly(
+            "situations",
+            [](const Episode& e) {
+                const py::ssize_t shape[] = {static_cast<py::ssize_t>(e.situations.size()),
+                                             Situation::kSize};
+                return py::array_t<double>(shape, reinterpret_cast<const double*>(e.situations.data()));
+            },
+            "At every plan and at the end, see src/value.hpp.")
+        .def_property_readonly(
             "states",
             [](const Episode& e) {
                 const auto size = static_cast<py::ssize_t>(e.states.size());

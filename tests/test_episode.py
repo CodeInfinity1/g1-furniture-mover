@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from mover import Planner, Simulation, Task, run
+from mover import Planner, Simulation, Task, run, situation
 
 
 def small_planner(task, **more):
@@ -46,3 +46,13 @@ def test_can_be_recorded(limit):
     np.testing.assert_array_equal(episode.states[0], start)
     if limit == 0.5:
         np.testing.assert_array_equal(episode.states[-1], sim.qpos)
+
+
+def test_keeps_what_a_value_network_can_learn_from():
+    sim, task = Simulation("table"), Task("table")
+    task.goal = (50, 0)
+    first = situation(sim)
+    episode = run(sim, task, small_planner(task), limit=0.5, plan_every=0.1)
+    assert episode.situations.shape == (6, 15)  # at every plan, and at the end
+    np.testing.assert_array_equal(episode.situations[0], first)
+    np.testing.assert_array_equal(episode.situations[-1], situation(sim))

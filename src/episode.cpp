@@ -18,10 +18,16 @@ Episode run(Simulation& world, const Task& task, Planner& planner, const Episode
         if (settings.record) episode.states.insert(episode.states.end(), q, q + episode.state_size);
     };
 
+    const bool has_object = task.scene() != "door";
+    auto look = [&] {
+        if (has_object) episode.situations.push_back(look_at(world.data()));
+    };
+
     record();
     for (long s = 0; s < steps && !episode.done && !episode.fell; ++s) {
         const mjData& now = world.data();
         if (s % steps_per_plan == 0) {
+            look();
             const auto start = Clock::now();
             planner.plan(now.time, now.qpos, now.qvel, world.last_action());
             episode.planning.push_back(std::chrono::duration<double>(Clock::now() - start).count());
@@ -32,6 +38,7 @@ Episode run(Simulation& world, const Task& task, Planner& planner, const Episode
         episode.fell = world.fell();
         if ((s + 1) % steps_per_record == 0) record();
     }
+    look();
     episode.time = world.data().time - began;
     return episode;
 }

@@ -6,6 +6,7 @@
 #include "planner.hpp"
 #include "simulation.hpp"
 #include "task.hpp"
+#include "value.hpp"
 
 struct EpisodeSettings {
     double limit = 30;         // seconds
@@ -15,9 +16,10 @@ struct EpisodeSettings {
 
 struct Episode {
     bool done = false, fell = false;
-    double time = 0;               // when it ended
-    std::vector<double> planning;  // how long every plan took, in seconds
-    std::vector<double> states;    // qpos after qpos, `state_size` numbers each
+    double time = 0;                    // when it ended
+    std::vector<double> planning;       // how long every plan took, in seconds
+    std::vector<Situation> situations;  // at every plan and at the end, for the value network
+    std::vector<double> states;         // qpos after qpos, `state_size` numbers each
     int state_size = 0;
 };
 
