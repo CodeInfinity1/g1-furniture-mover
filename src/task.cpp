@@ -18,7 +18,10 @@ double distance(const double* a, const double* b) {
 }  // namespace
 
 Task::Task(const Scene& scene, const Walker& walker)
-    : left_palm_(scene.left_palm()), right_palm_(scene.right_palm()), handle_(scene.handle()) {
+    : scene_(scene.name()),
+      left_palm_(scene.left_palm()),
+      right_palm_(scene.right_palm()),
+      handle_(scene.handle()) {
     // The paper adds "upright" up over the 500 steps that it looks ahead, but takes the mean of
     // everything else. Here everything is a mean, so its 15 becomes 7500.
     static const std::map<std::string, Prices> prices = {
@@ -27,8 +30,8 @@ Task::Task(const Scene& scene, const Walker& walker)
         {"table", {30, 7500, 0, 10, 0.1, 0, 3}},
         {"door", {30, 0, 50, 5, 0, 0, 3}},
     };
-    price_ = prices.at(scene.name());
-    if (scene.name() == "door") goal_[0] = 2;
+    price_ = prices.at(scene_);
+    if (scene_ == "door") goal_[0] = 2;
 
     knobs_.assign(3, Knob{});
     rest_.assign(3, 0.0);
@@ -40,8 +43,8 @@ Task::Task(const Scene& scene, const Walker& walker)
             rest_.push_back(walker.home()[j]);
         }
     };
-    if (scene.name() == "table") add_arm(kLeftArm);
-    if (scene.name() == "table" || scene.name() == "door") add_arm(kRightArm);
+    if (scene_ == "table") add_arm(kLeftArm);
+    if (scene_ == "table" || scene_ == "door") add_arm(kRightArm);
 }
 
 void Task::set_speed_limits(double backward, double forward, double sideways, double turning) {

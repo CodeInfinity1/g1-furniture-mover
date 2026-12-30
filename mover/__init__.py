@@ -5,9 +5,9 @@ from pathlib import Path
 import mujoco  # noqa: F401  loads the library that _core needs
 
 from mover import _core
-from mover._core import Curve, Network, Simulation, Task
+from mover._core import Curve, Network, Planner, Simulation, Task
 
 HOME = Path(__file__).parent.parent
 _core.set_home(str(HOME))
 
-__all__ = ["HOME", "Curve", "Network", "Simulation", "Task"]
+__all__ = ["HOME", "Curve", "Network", "Planner", "Simulation", "Task"]

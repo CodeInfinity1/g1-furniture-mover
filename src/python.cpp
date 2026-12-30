@@ -11,6 +11,7 @@
 
 #include "curve.hpp"
 #include "network.hpp"
+#include "planner.hpp"
 #include "simulation.hpp"
 #include "task.hpp"
 
@@ -90,16 +91,41 @@ void walk(Simulation& sim, const Numbers& command, double seconds) {
     for (long i = 0; i < steps; ++i) sim.step(c);
 }
 
+Shape to_shape(const std::string& name) {
+    if (name == "linear") return Shape::linear;
+    if (name == "cubic") return Shape::cubic;
+    throw py::value_error("a curve is linear or cubic");
+}
+
 Curve make_curve(const std::vector<Numbers>& knots, double seconds, const std::string& kind) {
-    if (kind != "linear" && kind != "cubic") throw py::value_error("a curve is linear or cubic");
     Numbers values;
     for (const auto& knot : knots) values.insert(values.end(), knot.begin(), knot.end());
     const int width = knots.empty() ? 1 : static_cast<int>(knots[0].size());
-    return Curve(values, width, seconds, kind == "cubic" ? Shape::cubic : Shape::linear);
+    return Curve(values, width, seconds, to_shape(kind));
 }
 
 py::array_t<double> numbers(const double* values, int count) {
     return py::array_t<double>(count, values);
+}
+
+// A planner with its own task, so that Python does not have to keep both alive.
+std::unique_ptr<Planner> make_planner(const Task& task, int samples, double horizon, int knots,
+                                      const std::string& curve, int elites, int threads, int seed,
+                                      bool keep_paths) {
+    PlannerSettings settings;
+    settings.samples = samples;
+    settings.horizon = horizon;
+    settings.knots = knots;
+    settings.shape = to_shape(curve);
+    settings.elites = elites;
+    settings.threads = threads;
+    settings.seed = seed;
+    settings.keep_paths = keep_paths;
+    return std::make_unique<Planner>(scene(task.scene()), walker(), task, settings);
+}
+
+void plan(Planner& planner, const Simulation& sim) {
+    planner.plan(sim.data().time, sim.data().qpos, sim.data().qvel, sim.last_action());
 }
 
 }  // namespace
@@ -135,6 +161,28 @@ PYBIND11_MODULE(_core, m) {
         .def_property_readonly("knobs", &ranges, "Lowest and highest value of every number.")
         .def("done", [](const Task& t, const Simulation& sim) { return t.done(sim.data()); })
         .def("cost", &cost, py::arg("simulation"), py::arg("command"), "Of one moment.");
+
+    py::class_<Planner>(m, "Planner", "Simulates many short futures and follows the best ones.")
+        .def(py::init(&make_planner), py::arg("task"), py::kw_only(), py::arg("samples") = 32,
+             py::arg("horizon") = 2.5, py::arg("knots") = 4, py::arg("curve") = "cubic",
+             py::arg("elites") = 3, py::arg("threads") = 0, py::arg("seed") = 0,
+             py::arg("keep_paths") = false, py::keep_alive<1, 2>())
+        .def("reset", &Planner::reset)
+        .def("plan", &plan, py::arg("simulation"), py::call_guard<py::gil_scoped_release>())
+        .def("command",
+             [](const Planner& p, double time) {
+                 Numbers out(p.width());
+                 p.command(time, out.data());
+                 return out;
+             })
+        .def_property_readonly("scores", &Planner::scores, "Of the last futures. Low is good.")
+        .def_property_readonly(
+            "paths",
+            [](const Planner& p) {
+                const py::ssize_t shape[] = {p.settings().samples, p.moments(), 4};
+                return py::array_t<double>(shape, p.paths().data());
+            },
+            "Robot x, y and object x, y every 0.1 s, for every future.");
 
     py::class_<Simulation>(m, "Simulation", "One robot in one scene, doing as it is told.")
         .def(py::init([](const std::string& name, bool planning) {

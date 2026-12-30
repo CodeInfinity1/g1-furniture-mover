@@ -3,6 +3,7 @@
 
 #include <mujoco/mujoco.h>
 
+#include <string>
 #include <vector>
 
 #include "scene.hpp"
@@ -18,6 +19,8 @@ class Task {
 public:
     // The job that belongs to the scene, with the paper's goal.
     Task(const Scene& scene, const Walker& walker);
+
+    const std::string& scene() const { return scene_; }
 
     void set_goal(double x, double y) { goal_[0] = x, goal_[1] = y; }
     const double* goal() const { return goal_; }
@@ -42,6 +45,7 @@ private:
 
     double effort(const double* command) const;
 
+    std::string scene_;
     int left_palm_, right_palm_, handle_;
     double goal_[2] = {0, 0};
     Prices price_;
