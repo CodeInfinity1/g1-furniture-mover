@@ -1,7 +1,11 @@
+import time
+
 import numpy as np
 import pytest
 
-from mover import Planner, Simulation, Task, run, situation
+from mover import Planner, Simulation, Task, run, run_live, situation
+from mover.evaluate import make_planner
+from mover.starts import like_the_paper
 
 
 def small_planner(task, **more):
@@ -56,3 +60,25 @@ def test_keeps_what_a_value_network_can_learn_from():
     assert episode.situations.shape == (6, 15)  # at every plan, and at the end
     np.testing.assert_array_equal(episode.situations[0], first)
     np.testing.assert_array_equal(episode.situations[-1], situation(sim))
+
+
+def test_in_real_time_the_world_does_not_wait_for_the_planner():
+    sim, task = like_the_paper("box", np.random.default_rng(0))
+    planner, _ = make_planner("network", task)
+    begin = time.perf_counter()
+    episode = run_live(sim, task, planner, limit=1.5, plan_every=0.1, record=True)
+    took = time.perf_counter() - begin
+    assert episode.time == pytest.approx(1.5)
+    assert took >= 1.499
+    assert 3 <= len(episode.planning) <= 16
+    assert episode.behind >= 0
+    assert len(episode.states) == 76
+    assert np.linalg.norm(episode.states[-1, :2] - episode.states[0, :2]) > 0.2  # it walks
+
+
+def test_in_real_time_it_stops_when_the_job_is_done():
+    sim, task = like_the_paper("box", np.random.default_rng(0))
+    task.goal = (-0.75, 0)  # already there
+    begin = time.perf_counter()
+    assert run_live(sim, task, Planner(task, samples=2, horizon=0.2), limit=20).done
+    assert time.perf_counter() - begin < 2

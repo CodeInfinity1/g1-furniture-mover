@@ -159,13 +159,14 @@ py::array_t<double> play_games(const std::string& name, const std::vector<Number
     return py::array_t<double>(shape, reinterpret_cast<const double*>(all.data()));
 }
 
+template <Episode (*kRun)(Simulation&, const Task&, Planner&, const EpisodeSettings&)>
 Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double limit, double plan_every,
                     bool record) {
     EpisodeSettings settings;
     settings.limit = limit;
     settings.plan_every = plan_every;
     settings.record = record;
-    return run(sim, task, planner, settings);
+    return kRun(sim, task, planner, settings);
 }
 
 double seconds_left(const Value& value, const Numbers& situation, std::pair<double, double> goal) {
@@ -290,7 +291,8 @@ PYBIND11_MODULE(_core, m) {
                 const py::ssize_t shape[] = {size / e.state_size, e.state_size};
                 return py::array_t<double>(shape, e.states.data());
             },
-            "The robot's and the object's position every 20 ms, if they were recorded.");
+            "The robot's and the object's position every 20 ms, if they were recorded.")
+        .def_readonly("behind", &Episode::behind, "In real time: how late the world was at worst.");
 
     m.def("play", &play_games, py::arg("scene"), py::arg("starts"), py::kw_only(),
           py::arg("rounds") = 20, py::arg("ahead") = 1.5, py::arg("threads") = 0, py::arg("seed") = 0,
@@ -298,7 +300,12 @@ PYBIND11_MODULE(_core, m) {
           "same moment, and then all go on from where one of them ended up. Returns their situations "
           "every 0.1 s: [game, round, robot, moment, number].");
 
-    m.def("run", &run_episode, py::arg("simulation"), py::arg("task"), py::arg("planner"), py::kw_only(),
-          py::arg("limit") = 30.0, py::arg("plan_every") = 0.05, py::arg("record") = false,
-          py::call_guard<py::gil_scoped_release>(), "Plan and walk until the job is done.");
+    m.def("run", &run_episode<&run>, py::arg("simulation"), py::arg("task"), py::arg("planner"),
+          py::kw_only(), py::arg("limit") = 30.0, py::arg("plan_every") = 0.05,
+          py::arg("record") = false, py::call_guard<py::gil_scoped_release>(),
+          "Plan and walk until the job is done. The world stands still while the planner thinks.");
+    m.def("run_live", &run_episode<&run_live>, py::arg("simulation"), py::arg("task"),
+          py::arg("planner"), py::kw_only(), py::arg("limit") = 30.0, py::arg("plan_every") = 0.05,
+          py::arg("record") = false, py::call_guard<py::gil_scoped_release>(),
+          "The same in real time, like on a robot: the world goes on while the planner thinks.");
 }

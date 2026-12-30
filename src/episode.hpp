@@ -21,7 +21,12 @@ struct Episode {
     std::vector<Situation> situations;  // at every plan and at the end, for the value network
     std::vector<double> states;         // qpos after qpos, `state_size` numbers each
     int state_size = 0;
+    double behind = 0;  // in real time: how late the world was at worst, in seconds
 };
 
 // The world stands still while the planner thinks.
 Episode run(Simulation& world, const Task& task, Planner& planner, const EpisodeSettings& settings);
+
+// In real time, like on a robot. The world goes on by the clock, and another thread plans from what it
+// saw last. So every plan comes a little late.
+Episode run_live(Simulation& world, const Task& task, Planner& planner, const EpisodeSettings& settings);
