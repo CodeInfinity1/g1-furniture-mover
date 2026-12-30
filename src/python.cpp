@@ -111,14 +111,16 @@ py::array_t<double> numbers(const double* values, int count) {
 
 // A planner with its own task, so that Python does not have to keep both alive.
 std::unique_ptr<Planner> make_planner(const Task& task, int samples, double horizon, int knots,
-                                      const std::string& curve, int elites, int threads, int seed,
-                                      bool keep_paths) {
+                                      const std::string& curve, int elites, double least_spread,
+                                      double most_spread, int threads, int seed, bool keep_paths) {
     PlannerSettings settings;
     settings.samples = samples;
     settings.horizon = horizon;
     settings.knots = knots;
     settings.shape = to_shape(curve);
     settings.elites = elites;
+    settings.least_spread = least_spread;
+    settings.most_spread = most_spread;
     settings.threads = threads;
     settings.seed = seed;
     settings.keep_paths = keep_paths;
@@ -194,8 +196,11 @@ PYBIND11_MODULE(_core, m) {
     py::class_<Planner>(m, "Planner", "Simulates many short futures and follows the best ones.")
         .def(py::init(&make_planner), py::arg("task"), py::kw_only(), py::arg("samples") = 32,
              py::arg("horizon") = 2.5, py::arg("knots") = 4, py::arg("curve") = "cubic",
-             py::arg("elites") = 3, py::arg("threads") = 0, py::arg("seed") = 0,
-             py::arg("keep_paths") = false, py::keep_alive<1, 2>())
+             py::arg("elites") = 3, py::arg("least_spread") = 0.0, py::arg("most_spread") = 0.0,
+             py::arg("threads") = 0, py::arg("seed") = 0, py::arg("keep_paths") = false,
+             py::keep_alive<1, 2>())
+        .def("use", &Planner::use, py::arg("value"), py::keep_alive<1, 2>(),
+             "Look for futures after which the job will be done soon, says this value network.")
         .def("reset", &Planner::reset)
         .def("plan", &plan, py::arg("simulation"), py::call_guard<py::gil_scoped_release>())
         .def("command",

@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
-from mover import Planner, Simulation, Task
+from mover import Planner, Simulation, Task, Value
+from mover.features import FEATURES
+from mover.weights import save_weights
 
 SMALL = {"samples": 16, "horizon": 1.0}
 
@@ -78,3 +80,51 @@ def test_forgets_its_plan_when_asked():
     assert np.abs(planner.command(0)).max() > 0
     planner.reset()
     assert np.abs(planner.command(0)).max() == 0
+
+
+def simple_value(path, weights, bias=10.0):
+    """A value network with one linear layer: features by number, and how much each one costs."""
+    row = np.zeros((1, FEATURES))
+    for feature, weight in weights.items():
+        row[0, feature] = weight
+    save_weights(path, {"net.0.weight": row, "net.0.bias": [bias], "symmetry": [4], "axis": [0]})
+    return Value(str(path))
+
+
+@pytest.mark.parametrize("feature, number", [(7, 0), (8, 1), (9, 2)])  # forward, left, turning left
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_goes_where_the_value_network_wants_it(tmp_path, feature, number, direction):
+    sim, task = Simulation("box"), Task("box")
+    task.goal = (5, 0)
+    planner = Planner(task, **SMALL)
+    planner.use(simple_value(tmp_path / "value.bin", {feature: -3 * direction}))
+    for _ in range(10):
+        planner.plan(sim)
+        sim.walk(planner.command(sim.time), 0.1)
+    low, high = task.knobs[number]
+    assert planner.command(sim.time)[number] * direction > 0.3 * min(-low, high)
+
+
+def test_with_a_value_network_the_score_is_time(tmp_path):
+    sim, task = Simulation("box"), Task("box")
+    planner = Planner(task, **SMALL)
+    planner.use(simple_value(tmp_path / "value.bin", {}, bias=12.0))
+    task.goal = (5, 0)
+    planner.plan(sim)
+    # one second has passed, and the rest counts a little less
+    assert planner.scores[0] == pytest.approx(20 * (1 - np.exp(-1 / 20)) + 12 * np.exp(-1 / 20))
+    task.goal = (-1, 0)  # where the box already is
+    planner.plan(sim)
+    assert planner.scores[0] == pytest.approx(0, abs=0.02)
+
+
+def test_with_a_value_network_falling_is_worse_than_never_getting_there(tmp_path):
+    sim, task = Simulation("box"), Task("box")
+    qvel = sim.qvel
+    qvel[3] = 15
+    sim.set_state(sim.qpos, qvel)
+    planner = Planner(task, **SMALL)
+    planner.use(simple_value(tmp_path / "value.bin", {}, bias=0.0))
+    task.goal = (5, 0)
+    planner.plan(sim)
+    assert min(planner.scores) > 20

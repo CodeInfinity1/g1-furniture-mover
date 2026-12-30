@@ -1,5 +1,8 @@
 // Looks for the command that works out best: it simulates many short futures and keeps the good ones.
 // This is the cross-entropy method, the way the paper uses it.
+//
+// What is a good future? Without a value network, it is one that costs little, with the terms and the
+// weights of the paper. With one, it is one after which the job will be done soon.
 #pragma once
 
 #include <cstdint>
@@ -11,6 +14,7 @@
 #include "pool.hpp"
 #include "scene.hpp"
 #include "task.hpp"
+#include "value.hpp"
 #include "walker.hpp"
 
 struct PlannerSettings {
@@ -18,7 +22,9 @@ struct PlannerSettings {
     double horizon = 2.5;  // seconds that each of them lasts
     int knots = 4;         // a future's command changes along a curve through these
     Shape shape = Shape::cubic;
-    int elites = 3;   // the best futures, whose mean becomes the plan
+    int elites = 3;  // the best futures, whose mean becomes the plan
+    // How widely the numbers of a command are varied, compared to half their range. 0: like the paper.
+    double least_spread = 0, most_spread = 0;
     int threads = 0;  // 0: one for every processor core
     int seed = 0;
     bool keep_paths = false;  // remember where every future went, to draw it
@@ -28,6 +34,9 @@ class Planner {
 public:
     // The scene, the walker and the task have to outlive the planner. The task's goal may change.
     Planner(const Scene& scene, const Walker& walker, const Task& task, PlannerSettings settings);
+
+    // Has to outlive the planner too. Nothing: count costs like the paper.
+    void use(const Value* value) { value_ = value; }
 
     // Forgets the plan: stand still.
     void reset();
@@ -52,6 +61,7 @@ private:
         const Action* last_action;
     };
 
+    double spread_limit(const Knob& knob, bool most) const;
     void draw_futures();
     void simulate(const Start& start, int first, int count);
     void learn_from_the_best();
@@ -59,6 +69,7 @@ private:
     const mjModel* model_;
     const Walker& walker_;
     const Task& task_;
+    const Value* value_ = nullptr;
     PlannerSettings settings_;
     Pool pool_;
     std::mt19937_64 random_;

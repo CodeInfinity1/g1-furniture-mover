@@ -8,7 +8,9 @@
 
 namespace {
 
-constexpr double kFell = 2500;       // the paper's price for a fall
+constexpr double kFell = 2500;                 // the paper's price for a fall
+constexpr double kFellTime = 1.5 * kPatience;  // in seconds: worse than never getting there
+constexpr double kHurry = 0.05;      // seconds that a robot would wait to save a walking speed of 1 m/s
 constexpr double kFallHeight = 0.6;  // of the pelvis
 constexpr double kPathStep = 0.1;    // seconds between two points of a path
 constexpr int kObject = 36;          // where the object is in qpos
@@ -51,11 +53,17 @@ void Planner::reset() {
     for (int k = 0; k < settings_.knots; ++k) {
         rest.insert(rest.end(), task_.rest().begin(), task_.rest().end());
         for (const Knob& knob : task_.knobs())
-            spread_.push_back((knob.least_spread + knob.most_spread) / 2);
+            spread_.push_back((spread_limit(knob, false) + spread_limit(knob, true)) / 2);
     }
     std::lock_guard<std::mutex> lock(mutex_);
     plan_ = Curve(rest, width(), settings_.horizon, settings_.shape);
     plan_start_ = 0;
+}
+
+double Planner::spread_limit(const Knob& knob, bool most) const {
+    const double part = most ? settings_.most_spread : settings_.least_spread;
+    if (part > 0) return part * (knob.high - knob.low) / 2;
+    return most ? knob.most_spread : knob.least_spread;
 }
 
 void Planner::command(double time, double* numbers) const {
@@ -104,7 +112,7 @@ void Planner::simulate(const Start& start, int first, int count) {
     const int steps_per_point = static_cast<int>(std::lround(kPathStep / step));
 
     std::vector<double> numbers(count * width());
-    std::vector<double> cost(count, 0.0);
+    std::vector<double> cost(count, 0.0), hurry(count, 0.0);
     std::vector<Action> last(count, *start.last_action);
     std::vector<char> over(count, false);
     std::vector<Lanes> seen(walker_.inputs());
@@ -133,11 +141,19 @@ void Planner::simulate(const Start& start, int first, int count) {
         for (int r = 0; r < count; ++r) {
             mjData& d = *robots_[first + r];
             if (!over[r]) {
+                const double* mine = &numbers[r * width()];
                 mj_step(model_, &d);
-                cost[r] += task_.cost(d, &numbers[r * width()]) / steps;
-                if (d.qpos[2] < kFallHeight || blew_up(d)) {
-                    cost[r] += kFell;
-                    over[r] = true;
+                const bool fell = d.qpos[2] < kFallHeight || blew_up(d);
+                if (value_) {
+                    hurry[r] += std::hypot(mine[0], mine[1]) / steps;
+                    const bool done = !fell && task_.done(d);
+                    if (fell) cost[r] = kFellTime;
+                    if (done) cost[r] = waiting((s + 1) * step);
+                    over[r] = fell || done;
+                } else {
+                    cost[r] += task_.cost(d, mine) / steps;
+                    if (fell) cost[r] += kFell;
+                    over[r] = fell;
                 }
             }
             if (settings_.keep_paths && (s + 1) % steps_per_point == 0) {
@@ -145,6 +161,17 @@ void Planner::simulate(const Start& start, int first, int count) {
                 mju_copy(point, d.qpos, 2);
                 if (model_->nq > kObject + 1) mju_copy(point + 2, d.qpos + kObject, 2);
             }
+        }
+    }
+    if (value_) {
+        Lanes view[kFeatures] = {};
+        for (int r = 0; r < count; ++r)
+            value_->look(look_at(*robots_[first + r]), task_.goal(), view, r);
+        const Lanes rest = value_->judge(view);
+        const double later = std::exp(-settings_.horizon / kPatience);
+        for (int r = 0; r < count; ++r) {
+            if (!over[r]) cost[r] = waiting(settings_.horizon) + later * rest[r];
+            cost[r] += kHurry * hurry[r];
         }
     }
     for (int r = 0; r < count; ++r) scores_[first + r] = cost[r];
@@ -167,8 +194,8 @@ void Planner::learn_from_the_best() {
                 squares += mju_pow(futures_[*f].knot(k, i) - sum, 2);
             mean.knot(k, i) = sum;
             const Knob& knob = task_.knobs()[i];
-            spread_[k * width() + i] =
-                std::clamp(std::sqrt(squares / settings_.elites), knob.least_spread, knob.most_spread);
+            spread_[k * width() + i] = std::clamp(std::sqrt(squares / settings_.elites),
+                                                  spread_limit(knob, false), spread_limit(knob, true));
         }
     futures_[0] = mean;
 }
