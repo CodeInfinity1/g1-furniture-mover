@@ -25,6 +25,11 @@ public:
     void set_goal(double x, double y) { goal_[0] = x, goal_[1] = y; }
     const double* goal() const { return goal_; }
 
+    // How often the object looks the same while it turns once, and the direction (in its own frame) of
+    // the line along which it can be mirrored. The value network uses both.
+    int symmetry() const { return scene_ == "box" ? 4 : scene_ == "table" ? 2 : 1; }
+    double axis() const { return scene_ == "chair" ? mjPI / 2 : 0; }
+
     // m/s and rad/s. Sideways and turning are the same to both sides.
     void set_speed_limits(double backward, double forward, double sideways, double turning);
 

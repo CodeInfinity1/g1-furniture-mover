@@ -14,6 +14,7 @@
 #include "network.hpp"
 #include "simulation.hpp"
 #include "task.hpp"
+#include "value.hpp"
 
 namespace py = pybind11;
 using Floats = py::array_t<float, py::array::c_style | py::array::forcecast>;
@@ -137,6 +138,14 @@ Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double 
     return run(sim, task, planner, settings);
 }
 
+double seconds_left(const Value& value, const Numbers& situation, std::pair<double, double> goal) {
+    if (situation.size() != Situation::kSize) throw py::value_error("a situation has 15 numbers");
+    Situation s;
+    std::copy(situation.begin(), situation.end(), &s.x);
+    const double where[2] = {goal.first, goal.second};
+    return value.seconds_left(s, where);
+}
+
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
@@ -165,11 +174,22 @@ PYBIND11_MODULE(_core, m) {
         .def_property(
             "goal", [](const Task& t) { return std::make_pair(t.goal()[0], t.goal()[1]); },
             [](Task& t, std::pair<double, double> goal) { t.set_goal(goal.first, goal.second); })
+        .def_property_readonly("symmetry", &Task::symmetry)
+        .def_property_readonly("axis", &Task::axis)
         .def("set_speed_limits", &Task::set_speed_limits, py::arg("backward"), py::arg("forward"),
              py::arg("sideways"), py::arg("turning"))
         .def_property_readonly("knobs", &ranges, "Lowest and highest value of every number.")
         .def("done", [](const Task& t, const Simulation& sim) { return t.done(sim.data()); })
         .def("cost", &cost, py::arg("simulation"), py::arg("command"), "Of one moment.");
+
+    m.def(
+        "situation",
+        [](const Simulation& sim) { return numbers(look_at(sim.data()).data(), Situation::kSize); },
+        "The 15 numbers that the value network is told about, see src/value.hpp.");
+
+    py::class_<Value>(m, "Value", "How long it will take until the object is at its goal.")
+        .def(py::init<const std::string&>(), py::arg("file"))
+        .def("seconds_left", &seconds_left, py::arg("situation"), py::arg("goal"));
 
     py::class_<Planner>(m, "Planner", "Simulates many short futures and follows the best ones.")
         .def(py::init(&make_planner), py::arg("task"), py::kw_only(), py::arg("samples") = 32,

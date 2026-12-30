@@ -25,7 +25,8 @@ list(GET MUJOCO_LIBRARY 0 MUJOCO_LIBRARY)
 find_package(pybind11 CONFIG REQUIRED)
 
 add_library(mover STATIC src/curve.cpp src/episode.cpp src/network.cpp src/planner.cpp
-            src/pool.cpp src/scene.cpp src/simulation.cpp src/task.cpp src/walker.cpp)
+            src/pool.cpp src/scene.cpp src/simulation.cpp src/task.cpp src/value.cpp
+            src/walker.cpp)
 target_include_directories(mover PUBLIC src ${MUJOCO_DIR}/include)
 target_link_libraries(mover PUBLIC ${MUJOCO_LIBRARY} Threads::Threads)
 target_compile_options(mover PUBLIC -Wall -Wextra -Wno-psabi $<$<CONFIG:Release>:-O3>)
