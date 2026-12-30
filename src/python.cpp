@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 
+#include "curve.hpp"
 #include "network.hpp"
 #include "simulation.hpp"
 
@@ -75,6 +76,14 @@ void walk(Simulation& sim, const Numbers& command, double seconds) {
     for (long i = 0; i < steps; ++i) sim.step(c);
 }
 
+Curve make_curve(const std::vector<Numbers>& knots, double seconds, const std::string& kind) {
+    if (kind != "linear" && kind != "cubic") throw py::value_error("a curve is linear or cubic");
+    Numbers values;
+    for (const auto& knot : knots) values.insert(values.end(), knot.begin(), knot.end());
+    const int width = knots.empty() ? 1 : static_cast<int>(knots[0].size());
+    return Curve(values, width, seconds, kind == "cubic" ? Shape::cubic : Shape::linear);
+}
+
 py::array_t<double> numbers(const double* values, int count) {
     return py::array_t<double>(count, values);
 }
@@ -90,6 +99,14 @@ PYBIND11_MODULE(_core, m) {
         .def_property_readonly("inputs", &Network::inputs)
         .def_property_readonly("outputs", &Network::outputs)
         .def("run", &run_network, "One answer per row.");
+
+    py::class_<Curve>(m, "Curve", "A command that changes over time.")
+        .def(py::init(&make_curve), py::arg("knots"), py::arg("seconds"), py::arg("kind"))
+        .def("at", [](const Curve& curve, double time) {
+            Numbers out(curve.width());
+            curve.at(time, out.data());
+            return numbers(out.data(), curve.width());
+        });
 
     m.def("set_home", [](const std::string& folder) { home = folder; });
 
