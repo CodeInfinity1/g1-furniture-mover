@@ -247,10 +247,15 @@ PYBIND11_MODULE(_core, m) {
             "Robot x, y and object x, y every 0.1 s, for every future.");
 
     py::class_<Simulation>(m, "Simulation", "One robot in one scene, doing as it is told.")
-        .def(py::init([](const std::string& name, bool planning) {
-                 return std::make_unique<Simulation>(scene(name), walker(), planning);
-             }),
-             py::arg("scene"), py::arg("planning") = false)
+        .def(
+            py::init([](const std::string& name, bool planning, double weight, double grip) {
+                return std::make_unique<Simulation>(scene(name), walker(), planning,
+                                                    Surprise{weight, grip});
+            }),
+            py::arg("scene"), py::arg("planning") = false, py::arg("weight") = 1.0,
+            py::arg("grip") = 1.0,
+            "planning: the cheaper copy that the planner uses. weight, grip: how many times as heavy or "
+            "as rough the object is as the planner thinks.")
         .def("reset", &Simulation::reset)
         .def("set_state", &set_state, py::arg("qpos"), py::arg("qvel"),
              py::arg("last_action") = std::vector<float>(kJoints))

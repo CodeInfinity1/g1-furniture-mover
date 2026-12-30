@@ -4,10 +4,15 @@
 #include "scene.hpp"
 #include "walker.hpp"
 
+// How the object differs from what the planner thinks it is like. 2: twice as much.
+struct Surprise {
+    double weight = 1, grip = 1;
+};
+
 class Simulation {
 public:
     // planning: use the scene's cheaper copy. The scene and the walker have to outlive this.
-    Simulation(const Scene& scene, const Walker& walker, bool planning = false);
+    Simulation(const Scene& scene, const Walker& walker, bool planning = false, Surprise surprise = {});
 
     void reset();
     void set_state(const double* qpos, const double* qvel, const Action& last_action);
@@ -22,6 +27,7 @@ public:
     bool touching() const;  // the object or the door
 
 private:
+    Model different_;  // its own version of the scene, after a surprise
     const mjModel* model_;
     const Walker& walker_;
     Data data_;

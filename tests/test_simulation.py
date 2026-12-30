@@ -51,3 +51,21 @@ def test_an_unknown_scene_is_named():
 
 def test_turned_is_a_rotation_about_the_vertical():
     assert turned(90) == pytest.approx([np.sqrt(0.5), 0, 0, np.sqrt(0.5)])
+
+
+def pushed(**surprise):
+    sim = Simulation("box", **surprise)
+    sim.walk([0.6, 0, 0], 4.0)
+    return sim.qpos[36] + 1
+
+
+def test_the_object_can_be_different_from_what_the_planner_thinks():
+    normal = pushed()
+    assert pushed(weight=2.5) < normal - 0.1
+    assert pushed(grip=1.8) < normal - 0.1
+    assert pushed() == normal  # the others still have the usual one
+
+
+def test_nothing_weighs_less_than_nothing():
+    with pytest.raises(ValueError, match="more than nothing"):
+        Simulation("box", weight=0)

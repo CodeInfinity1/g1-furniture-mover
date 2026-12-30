@@ -1,10 +1,35 @@
 #include "simulation.hpp"
 
 #include <cmath>
+#include <stdexcept>
 #include <vector>
 
-Simulation::Simulation(const Scene& scene, const Walker& walker, bool planning)
-    : model_(planning ? scene.planning() : scene.world()), walker_(walker), data_(mj_makeData(model_)) {
+namespace {
+
+Model change(const mjModel* usual, const Surprise& surprise) {
+    if (surprise.weight == 1 && surprise.grip == 1) return nullptr;
+    if (surprise.weight <= 0 || surprise.grip <= 0)
+        throw std::invalid_argument("weight and grip have to be more than nothing");
+    const int object = mj_name2id(usual, mjOBJ_BODY, "object");
+    if (object < 0) throw std::invalid_argument("there is no object in this scene");
+    Model model(mj_copyModel(nullptr, usual));
+    model->body_mass[object] *= surprise.weight;
+    mju_scl3(model->body_inertia + 3 * object, model->body_inertia + 3 * object, surprise.weight);
+    for (int g = 0; g < model->ngeom; ++g)
+        if (model->geom_bodyid[g] == object) model->geom_friction[3 * g] *= surprise.grip;
+    mj_setConst(model.get(), Data(mj_makeData(model.get())).get());
+    return model;
+}
+
+}  // namespace
+
+Simulation::Simulation(const Scene& scene, const Walker& walker, bool planning, Surprise surprise)
+    : different_(change(planning ? scene.planning() : scene.world(), surprise)),
+      model_(different_ ? different_.get()
+             : planning ? scene.planning()
+                        : scene.world()),
+      walker_(walker),
+      data_(mj_makeData(model_)) {
     reset();
 }
 
