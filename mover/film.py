@@ -1,9 +1,9 @@
 """Films a robot at work: python -m mover.film box --direction 135 --out film.mp4
 
 With several objects or planners, they all get filmed side by side. With --goals, the goal moves on
-as soon as the object is there. The lines on the floor are the futures that the planner has just
-simulated: where the robot would go (blue), and where the object would go (orange). The brighter
-ones are better.
+as soon as the object is there. The lines are the futures that the planner has just simulated: where
+the robot would go (blue, on the floor), and where the object would go (white, on top of it). The
+brighter ones are better.
 """
 
 import argparse
@@ -21,7 +21,8 @@ from mover.starts import around, like_the_paper
 
 TICK = 0.02  # seconds
 REST = 1.0  # seconds that the robot stands still when the job is done
-BLUE, ORANGE, GREEN = (0.10, 0.45, 0.95), (0.98, 0.50, 0.10), (0.15, 0.65, 0.35)
+BLUE, WHITE, GREEN = (0.10, 0.45, 0.95), (1.0, 1.0, 1.0), (0.15, 0.65, 0.35)
+TOP = {"box": 1.0, "chair": 0.5, "table": 0.78, "door": 0}  # of the object, in metres
 
 
 def work(sim, task, planner, plan_every, limit, step, goals=()):
@@ -82,7 +83,7 @@ class Camera:
         self.view.distance, self.view.azimuth, self.view.elevation = (
             view["distance"], view["azimuth"], view["elevation"],
         )  # fmt: skip
-        self.title, self.has_object = title, scene != "door"
+        self.title, self.has_object, self.top = title, scene != "door", TOP[scene]
         self.font = ImageFont.truetype(str(font_file()), max(13, size[1] // 22))
         self.margin = size[1] // 28
 
@@ -93,7 +94,7 @@ class Camera:
         if self.has_object:
             mark_goal(self.renderer.scene, frame["goal"])
         if frame["paths"] is not None:
-            draw_futures(self.renderer.scene, frame["paths"], frame["scores"])
+            draw_futures(self.renderer.scene, frame["paths"], frame["scores"], self.top)
         picture = Image.fromarray(self.renderer.render())
         draw = ImageDraw.Draw(picture)
         draw.text((self.margin, self.margin), self.title, (25, 25, 25), self.font)
@@ -117,18 +118,18 @@ def mark_goal(scene, goal):
     geom.emission = 0.4
 
 
-def draw_futures(scene, paths, scores):
+def draw_futures(scene, paths, scores, top):
     capsule = mujoco.mjtGeom.mjGEOM_CAPSULE
     order = np.argsort(-scores)  # the best one is drawn last, on top
     for rank, future in enumerate(order, start=1):
-        for column, color in ((0, BLUE), (2, ORANGE)):
+        for column, color, height in ((0, BLUE, 0.02), (2, WHITE, top + 0.02)):
             points = paths[future, :, column : column + 2]
             for a, b in zip(points[:-1], points[1:], strict=True):
                 if np.linalg.norm(b - a) < 1e-4:
                     continue
                 geom = add_shape(scene, capsule, (*color, 0.15 + 0.85 * (rank / len(order)) ** 4))
                 if geom is not None:
-                    mujoco.mjv_connector(geom, capsule, 0.008, [*a, 0.012], [*b, 0.012])
+                    mujoco.mjv_connector(geom, capsule, 0.013, [*a, height], [*b, height])
 
 
 def font_file():
@@ -194,20 +195,34 @@ if __name__ == "__main__":
     parser.add_argument(
         "--direction", type=int, help="of the goal, in degrees. Default: like the paper"
     )
-    parser.add_argument("--goals", nargs="+", default=[], help="where to go next, like 1.5,0 0,-2")
+    parser.add_argument(
+        "--goals", type=float, nargs="+", default=[], help="where to go next: x y, x y, ..."
+    )
     parser.add_argument("--titles", nargs="+", help="what to write above each of them")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--limit", type=float, default=30, help="seconds")
     parser.add_argument("--size", type=int, nargs=2, default=(960, 540))
     parser.add_argument("--speed", type=float, default=1, help="2: twice as fast as it really is")
     parser.add_argument("--per-second", type=float, default=25, help="pictures")
-    parser.add_argument("--distance", type=float, default=5, help="of the camera, in metres")
+    parser.add_argument(
+        "--view",
+        type=float,
+        nargs=6,
+        help="of the camera: looks at x, y, z, distance, azimuth, elevation",
+    )
     parser.add_argument("--out", type=Path, default=Path("film.mp4"))
     o = parser.parse_args()
     pairs = [(scene, planner) for scene in o.scenes for planner in o.planners]
     titles = o.titles or [""] * len(pairs)
     takes = [(*pair, title) for pair, title in zip(pairs, titles, strict=True)]
-    goals = [tuple(map(float, goal.split(","))) for goal in o.goals]
-    view = FROM_THE_SIDE | {"distance": o.distance}
+    goals = list(zip(o.goals[::2], o.goals[1::2], strict=True))
+    view = FROM_THE_SIDE
+    if o.view:
+        view = {
+            "lookat": o.view[:3],
+            "distance": o.view[3],
+            "azimuth": o.view[4],
+            "elevation": o.view[5],
+        }
     step = o.speed / o.per_second
     save(film(takes, o.direction, o.seed, o.limit, o.size, view, step, goals), o.out, o.per_second)

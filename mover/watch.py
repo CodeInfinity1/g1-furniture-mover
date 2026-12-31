@@ -3,7 +3,7 @@
 On a Mac, a window needs MuJoCo's own Python: mjpython -m mover.watch box
 
 The arrow keys move the goal, also while the robot is working. When the job is done, the robot waits
-until you move the goal again. The lines on the floor are the futures that it has just simulated.
+until you move the goal again. The lines are the futures that it has just simulated.
 """
 
 import argparse
@@ -16,7 +16,7 @@ import numpy as np
 
 from mover import Simulation
 from mover.evaluate import make_planner
-from mover.film import FROM_THE_SIDE, draw_futures, mark_goal, studio
+from mover.film import FROM_THE_SIDE, TOP, draw_futures, mark_goal, studio
 from mover.starts import around
 
 TICK = 0.02  # seconds
@@ -92,7 +92,7 @@ def watch(live, limit=np.inf):
                 viewer.user_scn.ngeom = 0
                 mark_goal(viewer.user_scn, live.task.goal)
                 if paths is not None and not done:
-                    draw_futures(viewer.user_scn, paths, scores)
+                    draw_futures(viewer.user_scn, paths, scores, TOP[live.task.scene])
             state = "done" if done else f"a plan takes {1000 * took:.0f} ms"
             viewer.set_texts((None, None, "arrow keys: move the goal", state))
             viewer.sync()
