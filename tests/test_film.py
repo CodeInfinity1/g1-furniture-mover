@@ -13,14 +13,15 @@ SIZE = (160, 96)
 
 @pytest.fixture(scope="module")
 def pictures():
-    films = film("box", ["network", "small"], 90, seed=0, limit=0.2, size=SIZE, view=FROM_THE_SIDE)
+    takes = [("box", "network", "with"), ("table", "small", "without")]
+    films = film(takes, 90, seed=0, limit=0.2, size=SIZE, view=FROM_THE_SIDE)
     try:
         return list(islice(films, 6))
     except Exception as error:  # a computer without any graphics, not even in software
         pytest.skip(f"cannot draw here: {error}")
 
 
-def test_two_planners_work_side_by_side(pictures):
+def test_two_robots_work_side_by_side(pictures):
     assert len(pictures) == 6
     assert all(picture.shape == (96, 320, 3) for picture in pictures)
     assert (pictures[0] != pictures[-1]).any(), "nothing moves"
@@ -30,7 +31,8 @@ def test_a_film_can_be_saved(pictures, tmp_path):
     save(pictures, tmp_path / "film.gif", per_second=10)
     with Image.open(tmp_path / "film.gif") as film:
         assert film.n_frames == 6 and film.info["duration"] == 100 and film.size == (320, 96)
-    save(pictures, tmp_path / "film.mp4", per_second=25)
+    odd = [picture[:95, :319] for picture in pictures]  # the mp4 encoder does not like odd sizes
+    save(odd, tmp_path / "film.mp4", per_second=25)
     assert (tmp_path / "film.mp4").stat().st_size > 1000
 
 
@@ -47,4 +49,4 @@ def test_the_goal_moves_on_when_the_object_is_there():
 
 def test_who_does_not_plan_cannot_be_filmed():
     with pytest.raises(ValueError, match="does not plan"):
-        next(film("box", ["straight"], 0, 0, 1, SIZE, FROM_THE_SIDE))
+        next(film([("box", "straight", "")], 0, 0, 1, SIZE, FROM_THE_SIDE))

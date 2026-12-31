@@ -1,6 +1,6 @@
 """Films a robot at work: python -m mover.film box --direction 135 --out film.mp4
 
-With several planners, each of them does the same job, side by side. With --goals, the goal moves on
+With several objects or planners, they all get filmed side by side. With --goals, the goal moves on
 as soon as the object is there. The lines on the floor are the futures that the planner has just
 simulated: where the robot would go (blue), and where the object would go (orange). The brighter
 ones are better.
@@ -137,25 +137,28 @@ def font_file():
     return font_manager.findfont("DejaVu Sans")
 
 
-FROM_THE_SIDE = {"lookat": (-1.0, 0.0, 0.4), "distance": 5.6, "azimuth": 60, "elevation": -28}
+FROM_THE_SIDE = {"lookat": (-1.0, 0.0, 0.3), "distance": 5.0, "azimuth": 50, "elevation": -38}
 
 
-def film(scene, planners, direction, seed, limit, size, view, titles=None, step=0.04, goals=()):
-    """Yields one picture after the other, one for every `step` seconds."""
-    takes = []
-    for name, title in zip(planners, titles or planners, strict=True):
+def film(takes, direction, seed, limit, size, view, step=0.04, goals=()):
+    """takes: scene, planner and title of everything that is filmed side by side.
+
+    Yields one picture after the other, one for every `step` seconds.
+    """
+    films = []
+    for scene, name, title in takes:
         if direction is None:
             sim, task = like_the_paper(scene, np.random.default_rng(seed))
         else:
             sim, task = around(scene, direction, 1.5, np.random.default_rng([seed, direction]))
         planner, plan_every = make_planner(name, task, threads=0, seed=seed, keep_paths=True)
-        camera = Camera(scene, size, view, title)
-        takes.append((camera, work(sim, task, planner, plan_every, limit, step, goals)))
-    last = [None] * len(takes)
-    for frames in zip_longest(*(frames for _, frames in takes)):
+        frames = work(sim, task, planner, plan_every, limit, step, goals)
+        films.append((Camera(scene, size, view, title), frames))
+    last = [None] * len(films)
+    for frames in zip_longest(*(frames for _, frames in films)):
         for i, frame in enumerate(frames):  # who is finished waits for the others
             if frame is not None:
-                last[i] = takes[i][0].shoot(frame)
+                last[i] = films[i][0].shoot(frame)
         yield np.hstack(last)
 
 
@@ -164,10 +167,11 @@ def save(pictures, out, per_second):
     from imageio_ffmpeg import get_ffmpeg_exe
 
     if Path(out).suffix == ".gif":
-        few_colors = "split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
+        few_colors = "split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];"
         how = ["-filter_complex", few_colors + "[b][p]paletteuse=dither=none:diff_mode=rectangle"]
     else:
-        how = ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p"]
+        even = ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2"]
+        how = [*even, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p"]
     ffmpeg = None
     for picture in pictures:
         if ffmpeg is None:
@@ -185,26 +189,25 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("scene", choices=["box", "chair", "table", "door"])
-    parser.add_argument(
-        "planner", nargs="*", default=["network"], help=f"any of: {', '.join(PLANNERS)}"
-    )
+    parser.add_argument("scenes", nargs="+", choices=["box", "chair", "table", "door"])
+    parser.add_argument("--planners", nargs="+", choices=PLANNERS, default=["network"])
     parser.add_argument(
         "--direction", type=int, help="of the goal, in degrees. Default: like the paper"
     )
     parser.add_argument("--goals", nargs="+", default=[], help="where to go next, like 1.5,0 0,-2")
-    parser.add_argument("--titles", nargs="+", help="what to write above each planner")
+    parser.add_argument("--titles", nargs="+", help="what to write above each of them")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--limit", type=float, default=30, help="seconds")
     parser.add_argument("--size", type=int, nargs=2, default=(960, 540))
     parser.add_argument("--speed", type=float, default=1, help="2: twice as fast as it really is")
     parser.add_argument("--per-second", type=float, default=25, help="pictures")
-    parser.add_argument("--distance", type=float, default=5.6, help="of the camera, in metres")
+    parser.add_argument("--distance", type=float, default=5, help="of the camera, in metres")
     parser.add_argument("--out", type=Path, default=Path("film.mp4"))
     o = parser.parse_args()
-    pictures = film(
-        o.scene, o.planner, o.direction, o.seed, o.limit, o.size,
-        FROM_THE_SIDE | {"distance": o.distance}, o.titles, o.speed / o.per_second,
-        [tuple(map(float, goal.split(","))) for goal in o.goals],
-    )  # fmt: skip
-    save(pictures, o.out, o.per_second)
+    pairs = [(scene, planner) for scene in o.scenes for planner in o.planners]
+    titles = o.titles or [""] * len(pairs)
+    takes = [(*pair, title) for pair, title in zip(pairs, titles, strict=True)]
+    goals = [tuple(map(float, goal.split(","))) for goal in o.goals]
+    view = FROM_THE_SIDE | {"distance": o.distance}
+    step = o.speed / o.per_second
+    save(film(takes, o.direction, o.seed, o.limit, o.size, view, step, goals), o.out, o.per_second)
