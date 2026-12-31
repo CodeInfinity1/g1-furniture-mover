@@ -80,6 +80,29 @@ def test_hindsight_only_looks_at_what_came_later_in_the_same_game():
         assert ((last_round - goal).abs() <= 0.3).all(dim=-1).any()
 
 
+def test_half_of_the_lessons_come_from_the_first_games():
+    memory = Memory(symmetry=4, axis=0.0)
+    memory.add(slides(games=50, rounds=10))
+    for _ in range(2):
+        memory.add(slides(games=1, rounds=5))
+    torch.manual_seed(0)
+    now = memory.pick(4000)
+    assert (now < 500).float().mean() == pytest.approx(0.5, abs=0.03)
+    assert (now >= 505).float().mean() == pytest.approx(0.25, abs=0.03)
+    assert now.min() < 10 and now.max() == 509
+
+
+def test_the_goal_of_a_job_comes_up_more_often_than_others():
+    memory = Memory(symmetry=4, axis=0.0)
+    memory.add(slides(games=1, rounds=3))
+    memory.add(slides(games=1, rounds=3), goals=[(7, -7)])
+    torch.manual_seed(0)
+    goals = memory.other_goals(torch.tensor([0] * 500 + [3] * 500))
+    from_the_job = (goals == torch.tensor([7.0, -7.0])).all(dim=1)
+    assert not from_the_job[:500].any()
+    assert from_the_job[500:].float().mean() == pytest.approx(0.5, abs=0.07)
+
+
 def test_the_same_seed_learns_the_same():
     games = slides(games=2)
     seen = features(games[0, :, 0, 0], np.tile([2.0, 0], (20, 1)), 4, 0.0)

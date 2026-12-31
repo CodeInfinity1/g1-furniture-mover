@@ -38,24 +38,39 @@ def at_goal(situations, goals):
 
 
 class Memory:
-    """All rounds of all games."""
+    """All rounds of all games: the first ones, and those that were added later, after practice."""
 
     def __init__(self, symmetry, axis):
         self.symmetry, self.axis = symmetry, axis
-        self.futures = None  # [round, robot, moment, number]
+        self.futures = torch.empty(0)  # [round, robot, moment, number]
         self.last = torch.empty(0, dtype=torch.long)  # the last round of the same game
+        self.goals = torch.empty(0, 2)  # of the job that a game is about, if there is one, or nan
+        self.parts = [0]  # where the rounds begin that were added together
 
     def __len__(self):
         return len(self.last)
 
-    def add(self, games):
+    def add(self, games, goals=None):
         """games: [game, round, robot, moment, number], from mover.play"""
         games = torch.as_tensor(games, dtype=torch.float32)
-        rounds = games.shape[1]
-        ends = len(self) + rounds * torch.arange(1, len(games) + 1) - 1
+        count, rounds = games.shape[:2]
+        ends = len(self) + rounds * torch.arange(1, count + 1) - 1
         self.last = torch.cat([self.last, ends.repeat_interleave(rounds)])
+        goals = torch.full((count, 2), np.nan) if goals is None else torch.tensor(goals).float()
+        self.goals = torch.cat([self.goals, goals.repeat_interleave(rounds, dim=0)])
         new = games.flatten(0, 1)
-        self.futures = new if self.futures is None else torch.cat([self.futures, new])
+        self.futures = torch.cat([self.futures, new]) if len(self.futures) else new
+        self.parts.append(len(self))
+
+    def pick(self, count):
+        """Random rounds. Half of them are from the first games, the others from later ones."""
+        parts = torch.tensor(self.parts)
+        begin, size = parts[:-1], parts.diff()
+        which = torch.zeros(count, dtype=torch.long)
+        if len(size) > 1:
+            later = torch.randint(1, len(size), (count,))
+            which = torch.where(torch.rand(count) < 0.5, which, later)
+        return begin[which] + (torch.rand(count) * size[which]).long()
 
     def places_it_got_to(self, now):
         """Where the object was at some later time, or very close to that."""
@@ -65,9 +80,12 @@ class Memory:
         close = 1.96 * TOLERANCE * (torch.rand(count, 2) - 0.5)
         return self.futures[later, who, when, 9:11] + close
 
-    def places_around_it(self, now):
+    def other_goals(self, now):
+        """Any place around the object. If the game is about a job, half of them are its goal."""
         way, distance = 2 * np.pi * torch.rand(len(now), 1), 2.6 * torch.rand(len(now), 1)
-        return self.futures[now, 0, 0, 9:11] + distance * torch.cat([way.cos(), way.sin()], dim=1)
+        around = self.futures[now, 0, 0, 9:11] + distance * torch.cat([way.cos(), way.sin()], dim=1)
+        job = self.goals[now]
+        return torch.where(job.isnan() | (torch.rand(len(now), 1) < 0.5), around, job)
 
     def lessons(self, count, network):
         """Features of random moments with random goals, and what they cost.
@@ -75,9 +93,9 @@ class Memory:
         Moments at the goal are left out. The planner notices those by itself, and the network would
         have a hard time with the jump: right next to the goal it can still take very long.
         """
-        now = torch.randint(len(self), (count,))
+        now = self.pick(count)
         half = count // 2
-        goals = torch.cat([self.places_it_got_to(now[:half]), self.places_around_it(now[half:])])
+        goals = torch.cat([self.places_it_got_to(now[:half]), self.other_goals(now[half:])])
         futures = self.futures[now]
         _, robots, moments, _ = futures.shape
 
@@ -124,13 +142,13 @@ class ValueNetwork(nn.Module):
         save_weights(path, matrices | {"symmetry": [symmetry], "axis": [axis]})
 
 
-def fit(memory, steps=20000, batch=1024, seed=0, network=None):
+def fit(memory, steps, batch=1024, seed=0, network=None, rate=1e-3):
     """Trains a network, or goes on training one."""
     torch.manual_seed(seed)
     network = ValueNetwork() if network is None else copy.deepcopy(network)
     steady = copy.deepcopy(network)  # says what the rest will cost. It follows slowly
-    optimizer = torch.optim.Adam(network.parameters(), lr=1e-3)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=5e-5)
+    optimizer = torch.optim.Adam(network.parameters(), lr=rate)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=rate / 20)
     for _ in range(steps):
         seen, cost = memory.lessons(batch, steady)
         if torch.rand(()) < 0.5:
