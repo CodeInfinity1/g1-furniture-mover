@@ -78,3 +78,9 @@ def test_can_go_on_from_where_another_one_is():
     assert copy.time == world.time
     np.testing.assert_array_equal(copy.qpos, world.qpos)
     np.testing.assert_array_equal(copy.last_action, world.last_action)
+
+
+def test_a_state_is_everything_that_counts_for_what_happens_next():
+    sim = Simulation("chair")
+    sim.walk([0.5, 0.1, 0.2], 1.0)
+    np.testing.assert_array_equal(sim.state, [*sim.qpos, *sim.qvel, *sim.last_action])

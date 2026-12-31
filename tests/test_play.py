@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from mover import Simulation, play
+from mover import Simulation, play, situation
 from mover.starts import anywhere
 
 
 def starts(scene, count):
-    return [anywhere(scene, np.random.default_rng(seed))[0].qpos for seed in range(count)]
+    return [anywhere(scene, np.random.default_rng(seed))[0].state for seed in range(count)]
 
 
 @pytest.mark.parametrize("scene", ["box", "chair", "table"])
@@ -30,13 +30,25 @@ def test_they_push_the_object_around_and_stay_with_it():
 
 
 def test_who_falls_stays_there_and_the_others_go_on():
-    qpos = Simulation("box").qpos
+    sim = Simulation("box")
+    qpos = sim.qpos
     qpos[4] = 0.35  # about to fall over; some moves might save it
-    (game,) = play("box", [qpos], rounds=4, seed=0)
+    sim.set_state(qpos, sim.qvel)
+    (game,) = play("box", [sim.state], rounds=4, seed=0)
     fell = game[..., 3] < 0.6
     assert fell.any()
     np.testing.assert_array_equal(fell, np.maximum.accumulate(fell, axis=2))
     assert not fell[:, :, 0].any()
+
+
+def test_a_game_can_begin_in_the_middle_of_a_movement():
+    sim = Simulation("box")
+    sim.walk([0.6, 0, 0], 1.0)
+    (game,) = play("box", [sim.state], rounds=1, seed=0)
+    np.testing.assert_allclose(game[0, :, 0], np.tile(situation(sim), (8, 1)), atol=1e-12)
+    assert game[0, 0, 0, 4] > 0.3  # it is walking
+    with pytest.raises(ValueError, match="state"):
+        play("box", [sim.state[:-1]], rounds=1)
 
 
 def test_playing_can_be_repeated_with_any_number_of_threads():

@@ -1,6 +1,8 @@
 // One robot in one scene, doing as it is told.
 #pragma once
 
+#include <vector>
+
 #include "scene.hpp"
 #include "walker.hpp"
 
@@ -26,6 +28,7 @@ public:
     const mjModel* model() const { return model_; }
     const mjData& data() const { return *data_; }
     const Action& last_action() const { return last_; }
+    std::vector<double> state() const;  // qpos, qvel and the last action, one after the other
     bool fell() const { return data_->qpos[2] < 0.6; }
     bool touching() const;  // the object or the door
 

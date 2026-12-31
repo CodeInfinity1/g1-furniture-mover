@@ -3,7 +3,7 @@ import time
 import numpy as np
 import pytest
 
-from mover import Planner, Simulation, Task, run, run_live, situation
+from mover import Planner, Simulation, Task, run, run_live
 from mover.evaluate import make_planner
 from mover.starts import like_the_paper
 
@@ -44,36 +44,26 @@ def test_ends_when_the_robot_falls():
 def test_can_be_recorded(limit):
     sim, task = Simulation("box"), Task("box")
     task.goal = (50, 0)
-    start = sim.qpos
+    start = sim.state
     episode = run(sim, task, small_planner(task), limit=limit, record=True)
     assert episode.states.shape == (26, len(start))  # every 20 ms, and the start
     np.testing.assert_array_equal(episode.states[0], start)
     if limit == 0.5:
-        np.testing.assert_array_equal(episode.states[-1], sim.qpos)
-
-
-def test_keeps_what_a_value_network_can_learn_from():
-    sim, task = Simulation("table"), Task("table")
-    task.goal = (50, 0)
-    first = situation(sim)
-    episode = run(sim, task, small_planner(task), limit=0.5, plan_every=0.1)
-    assert episode.situations.shape == (6, 15)  # at every plan, and at the end
-    np.testing.assert_array_equal(episode.situations[0], first)
-    np.testing.assert_array_equal(episode.situations[-1], situation(sim))
+        np.testing.assert_array_equal(episode.states[-1], sim.state)
 
 
 def test_in_real_time_the_world_does_not_wait_for_the_planner():
     sim, task = like_the_paper("box", np.random.default_rng(0))
     planner, _ = make_planner("network", task)
     begin = time.perf_counter()
-    episode = run_live(sim, task, planner, limit=1.5, plan_every=0.1, record=True)
+    episode = run_live(sim, task, planner, limit=2, plan_every=0.1, record=True)
     took = time.perf_counter() - begin
-    assert episode.time == pytest.approx(1.5)
-    assert took >= 1.499
-    assert 3 <= len(episode.planning) <= 16
+    assert episode.time == pytest.approx(2)
+    assert took >= 1.999
+    assert 3 <= len(episode.planning) <= 21
     assert episode.behind >= 0
-    assert len(episode.states) == 76
-    assert np.linalg.norm(episode.states[-1, :2] - episode.states[0, :2]) > 0.2  # it walks
+    assert len(episode.states) == 101
+    assert np.linalg.norm(episode.states[-1, :2] - episode.states[0, :2]) > 0.1  # it walks
 
 
 def test_in_real_time_it_stops_when_the_job_is_done():

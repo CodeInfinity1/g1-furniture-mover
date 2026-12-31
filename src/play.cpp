@@ -66,9 +66,11 @@ public:
         Random random(seed);
         const auto begin = [&] {
             for (int r = 0; r < kLanes; ++r) {
+                const double *qpos = start.data(), *qvel = qpos + model_->nq;
                 mj_resetData(model_, robots_[r].get());
-                mju_copy(robots_[r]->qpos, start.data(), model_->nq);
-                last_[r] = Action{};
+                mju_copy(robots_[r]->qpos, qpos, model_->nq);
+                mju_copy(robots_[r]->qvel, qvel, model_->nv);
+                std::copy_n(qvel + model_->nv, kJoints, last_[r].begin());
             }
         };
         begin();

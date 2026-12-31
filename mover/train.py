@@ -20,7 +20,7 @@ AHEAD = 1.5  # seconds that a round lasts
 
 def train(scene, out, games=600, rounds=20, steps=12000, seed=0):
     rng = np.random.default_rng(seed)
-    starts = [anywhere(scene, rng)[0].qpos for _ in range(games)]
+    starts = [anywhere(scene, rng)[0].state for _ in range(games)]
     task = Task(scene)
     memory = Memory(task.symmetry, task.axis)
     begin = time.perf_counter()

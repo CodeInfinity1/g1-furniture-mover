@@ -22,8 +22,9 @@ struct PlaySettings {
     int looks() const;  // in one round, with the first and the last moment
 };
 
-// starts: qpos at the beginning of every game. Returns the situations: game after game, in it round
-// after round, in it robot after robot, in it moment after moment. A robot that falls stays there.
+// starts: the state at the beginning of every game, see Simulation::state. Returns the situations: game
+// after game, in it round after round, in it robot after robot, in it moment after moment. A robot that
+// falls stays there.
 std::vector<Situation> play(const Scene& scene, const Walker& walker,
                             const std::vector<std::vector<double>>& starts,
                             const PlaySettings& settings);

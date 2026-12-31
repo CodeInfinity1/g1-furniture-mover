@@ -49,6 +49,13 @@ void Simulation::set_state(const double* qpos, const double* qvel, const Action&
     steps_ = 0;
 }
 
+std::vector<double> Simulation::state() const {
+    std::vector<double> all(data_->qpos, data_->qpos + model_->nq);
+    all.insert(all.end(), data_->qvel, data_->qvel + model_->nv);
+    all.insert(all.end(), last_.begin(), last_.end());
+    return all;
+}
+
 void Simulation::follow(const Simulation& other) {
     if (other.model_->nq != model_->nq || other.model_->nv != model_->nv)
         throw std::invalid_argument("these are two different scenes");

@@ -43,11 +43,9 @@ Episode follow_the_plan(Simulation& world, const Task& task, const Planner& plan
     const long steps_per_record = std::lround(kDecisionTime / step);
 
     Episode episode;
-    episode.state_size = world.model()->nq;
     std::vector<double> numbers(planner.width());
     auto record = [&] {
-        const double* q = world.data().qpos;
-        if (settings.record) episode.states.insert(episode.states.end(), q, q + episode.state_size);
+        if (settings.record) episode.states.push_back(world.state());
     };
 
     record();
@@ -67,24 +65,15 @@ Episode follow_the_plan(Simulation& world, const Task& task, const Planner& plan
 
 Episode run(Simulation& world, const Task& task, Planner& planner, const EpisodeSettings& settings) {
     const long steps_per_plan = std::lround(settings.plan_every / world.model()->opt.timestep);
-    const bool has_object = task.scene() != "door";
     std::vector<double> planning;
-    std::vector<Situation> situations;
-    auto look = [&] {
-        if (has_object) situations.push_back(look_at(world.data()));
-    };
-
     Episode episode = follow_the_plan(world, task, planner, settings, [&](long s) {
         if (s % steps_per_plan) return;
-        look();
         const auto start = Clock::now();
         const mjData& now = world.data();
         planner.plan(now.time, now.qpos, now.qvel, world.last_action());
         planning.push_back(since(start));
     });
-    look();
     episode.planning = std::move(planning);
-    episode.situations = std::move(situations);
     return episode;
 }
 
