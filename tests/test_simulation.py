@@ -69,3 +69,12 @@ def test_the_object_can_be_different_from_what_the_planner_thinks():
 def test_nothing_weighs_less_than_nothing():
     with pytest.raises(ValueError, match="more than nothing"):
         Simulation("box", weight=0)
+
+
+def test_can_go_on_from_where_another_one_is():
+    world, copy = Simulation("box"), Simulation("box", planning=True)
+    world.walk([0.5, 0, 0], 1.0)
+    copy.follow(world)
+    assert copy.time == world.time
+    np.testing.assert_array_equal(copy.qpos, world.qpos)
+    np.testing.assert_array_equal(copy.last_action, world.last_action)

@@ -261,6 +261,8 @@ PYBIND11_MODULE(_core, m) {
         .def("reset", &Simulation::reset)
         .def("set_state", &set_state, py::arg("qpos"), py::arg("qvel"),
              py::arg("last_action") = std::vector<float>(kJoints))
+        .def("follow", &Simulation::follow, py::arg("other"),
+             "Go on from where another simulation of the same scene is.")
         .def("walk", &walk, py::arg("command"), py::arg("seconds"),
              "command: forward and left (m/s), turning (rad/s), then 4 or 8 arm joints if you want.")
         .def_property_readonly("time", [](const Simulation& s) { return s.data().time; })

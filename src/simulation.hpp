@@ -17,6 +17,9 @@ public:
     void reset();
     void set_state(const double* qpos, const double* qvel, const Action& last_action);
 
+    // Goes on from where another simulation of the same scene is.
+    void follow(const Simulation& other);
+
     // One step of the simulator. Every 20 ms the walking policy decides again.
     void step(const Command& command);
 

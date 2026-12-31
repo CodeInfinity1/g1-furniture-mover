@@ -90,9 +90,9 @@ class Camera:
         mujoco.mj_forward(self.model, self.data)
         self.renderer.update_scene(self.data, self.view)
         if self.has_object:
-            self._mark_goal()
+            mark_goal(self.renderer.scene, self.goal)
         if frame["paths"] is not None:
-            self._draw_futures(frame["paths"], frame["scores"])
+            draw_futures(self.renderer.scene, frame["paths"], frame["scores"])
         picture = Image.fromarray(self.renderer.render())
         draw = ImageDraw.Draw(picture)
         done = frame["done"]
@@ -105,35 +105,34 @@ class Camera:
         draw.text((picture.width - self.margin - width, self.margin), text, (25, 25, 25), self.font)
         return np.asarray(picture)
 
-    def _add(self, kind, rgba):
-        scene = self.renderer.scene
-        if scene.ngeom >= scene.maxgeom:
-            return None
-        geom = scene.geoms[scene.ngeom]
-        mujoco.mjv_initGeom(
-            geom, kind, np.zeros(3), np.zeros(3), np.eye(3).ravel(), np.float32(rgba)
-        )
-        scene.ngeom += 1
-        return geom
 
-    def _mark_goal(self):
-        geom = self._add(mujoco.mjtGeom.mjGEOM_BOX, (*GREEN, 0.45))
-        geom.pos[:], geom.size[:] = (*self.goal, 0.003), (0.3, 0.3, 0.002)
-        geom.emission = 0.4
+def add_shape(scene, kind, rgba):
+    if scene.ngeom >= scene.maxgeom:
+        return None
+    geom = scene.geoms[scene.ngeom]
+    mujoco.mjv_initGeom(geom, kind, np.zeros(3), np.zeros(3), np.eye(3).ravel(), np.float32(rgba))
+    scene.ngeom += 1
+    return geom
 
-    def _draw_futures(self, paths, scores):
-        order = np.argsort(-scores)  # the best one is drawn last, on top
-        for rank, future in enumerate(order):
-            good = (rank + 1) / len(order)
-            for column, color in ((0, BLUE), (2, ORANGE)):
-                points = paths[future, :, column : column + 2]
-                for a, b in zip(points[:-1], points[1:], strict=True):
-                    if np.linalg.norm(b - a) < 1e-4:
-                        continue
-                    geom = self._add(mujoco.mjtGeom.mjGEOM_CAPSULE, (*color, 0.15 + 0.85 * good**4))
-                    if geom is not None:
-                        ends = np.array([*a, 0.012]), np.array([*b, 0.012])
-                        mujoco.mjv_connector(geom, mujoco.mjtGeom.mjGEOM_CAPSULE, 0.008, *ends)
+
+def mark_goal(scene, goal):
+    geom = add_shape(scene, mujoco.mjtGeom.mjGEOM_BOX, (*GREEN, 0.45))
+    geom.pos[:], geom.size[:] = (*goal, 0.003), (0.3, 0.3, 0.002)
+    geom.emission = 0.4
+
+
+def draw_futures(scene, paths, scores):
+    capsule = mujoco.mjtGeom.mjGEOM_CAPSULE
+    order = np.argsort(-scores)  # the best one is drawn last, on top
+    for rank, future in enumerate(order, start=1):
+        for column, color in ((0, BLUE), (2, ORANGE)):
+            points = paths[future, :, column : column + 2]
+            for a, b in zip(points[:-1], points[1:], strict=True):
+                if np.linalg.norm(b - a) < 1e-4:
+                    continue
+                geom = add_shape(scene, capsule, (*color, 0.15 + 0.85 * (rank / len(order)) ** 4))
+                if geom is not None:
+                    mujoco.mjv_connector(geom, capsule, 0.008, [*a, 0.012], [*b, 0.012])
 
 
 def font_file():

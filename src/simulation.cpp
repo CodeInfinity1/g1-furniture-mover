@@ -49,6 +49,13 @@ void Simulation::set_state(const double* qpos, const double* qvel, const Action&
     steps_ = 0;
 }
 
+void Simulation::follow(const Simulation& other) {
+    if (other.model_->nq != model_->nq || other.model_->nv != model_->nv)
+        throw std::invalid_argument("these are two different scenes");
+    set_state(other.data_->qpos, other.data_->qvel, other.last_);
+    data_->time = other.data_->time;
+}
+
 void Simulation::step(const Command& command) {
     if (steps_ == 0) {
         std::vector<Lanes> seen(walker_.inputs());
