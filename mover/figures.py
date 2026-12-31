@@ -127,14 +127,14 @@ def draw_directions(out, file, scenes, planners):
 def draw_simulation(out, sweep, directions):
     """How many of the eight goals does it reach, with more and more simulation?"""
     lines = {
-        "network": ("with the value network", BLUE, read(sweep, planner="network")),
+        "network": ("with the value network", BLUE, -32, read(sweep, planner="network")),
         "small": (
-            "with the paper's costs", ORANGE,
+            "with the paper's costs", ORANGE, -24,
             read(sweep, planner="small") + read(directions, scene="box", planner="paper_fast"),
         ),
     }  # fmt: skip
     fig, ax = plt.subplots(figsize=(6.6, 3.6))
-    for label, color, rows in lines.values():
+    for label, color, below, rows in lines.values():
         amounts = sorted({float(row["simulated"]) for row in rows})
         shares = [
             100 * share_done([row for row in rows if float(row["simulated"]) == amount])
@@ -145,8 +145,8 @@ def draw_simulation(out, sweep, directions):
             markeredgewidth=1.5, clip_on=False, zorder=3,
         )  # fmt: skip
         ax.annotate(
-            label, (amounts[-1], shares[-1]), xytext=(0, 10), textcoords="offset points",
-            ha="right", color=color, fontsize=10,
+            label, (amounts[len(amounts) // 2], shares[-1]), xytext=(0, below), ha="center",
+            textcoords="offset points", color=color, fontsize=10,
         )  # fmt: skip
     ax.set_xscale("log")
     ticks = [10, 30, 100, 300, 1000]
@@ -174,8 +174,8 @@ if __name__ == "__main__":
         {
             "straight": "Walks straight ahead",
             "paper_fast": "The paper's planner",
-            "small": "The same,\n17 times less simulation",
-            "network": "With the value network,\n17 times less simulation",
+            "small": "The same with\n17 times less simulation",
+            "network": "With the value network and\n17 times less simulation",
         },
     )
     draw_simulation(
