@@ -27,6 +27,18 @@ bool blew_up(const mjData& d) {
 
 }  // namespace
 
+PlannerSettings PlannerSettings::small() {
+    PlannerSettings settings;
+    settings.samples = 16;
+    settings.horizon = 0.6;
+    settings.knots = 2;
+    settings.shape = Shape::linear;
+    settings.elites = 4;
+    settings.least_spread = 0.2;
+    settings.most_spread = 0.8;
+    return settings;
+}
+
 Planner::Planner(const Scene& scene, const Walker& walker, const Task& task, PlannerSettings settings)
     : model_(scene.planning()),
       walker_(walker),

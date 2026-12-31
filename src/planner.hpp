@@ -28,6 +28,9 @@ struct PlannerSettings {
     int threads = 0;  // 0: one for every processor core
     int seed = 0;
     bool keep_paths = false;  // remember where every future went, to draw it
+
+    // What is enough with a value network. The settings above are those of the paper.
+    static PlannerSettings small();
 };
 
 class Planner {

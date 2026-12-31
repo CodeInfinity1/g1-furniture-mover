@@ -252,6 +252,12 @@ PYBIND11_MODULE(_core, m) {
             },
             "Robot x, y and object x, y every 0.1 s, for every future.");
 
+    const PlannerSettings small = PlannerSettings::small();
+    m.attr("SMALL") = py::dict(
+        py::arg("samples") = small.samples, py::arg("horizon") = small.horizon,
+        py::arg("knots") = small.knots, py::arg("curve") = "linear", py::arg("elites") = small.elites,
+        py::arg("least_spread") = small.least_spread, py::arg("most_spread") = small.most_spread);
+
     py::class_<Simulation>(m, "Simulation", "One robot in one scene, doing as it is told.")
         .def(
             py::init([](const std::string& name, bool planning, double weight, double grip) {

@@ -14,22 +14,14 @@ from pathlib import Path
 
 import numpy as np
 
-from mover import HOME, Planner, Value, run, run_live
+from mover import HOME, Planner, Value, _core, run, run_live
 from mover.starts import around, like_the_paper
 
 # 32 futures of 2.5 s, 20 times a second. A future is a cubic curve through 4 commands, and the
 # best 3 of them make the plan.
 PAPER = {"samples": 32, "horizon": 2.5}
 # What the value network makes possible: 16 futures of 0.6 s, 10 times a second.
-SMALL = {
-    "samples": 16,
-    "horizon": 0.6,
-    "knots": 2,
-    "curve": "linear",
-    "elites": 4,
-    "least_spread": 0.2,
-    "most_spread": 0.8,
-}
+SMALL = _core.SMALL
 
 PLANNERS = {
     "straight": "walks straight ahead, whatever happens",
