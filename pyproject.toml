@@ -13,7 +13,11 @@ requires-python = ">=3.11"
 dependencies = ["mujoco==4.2.*", "numpy>=2.0", "torch>=2.6"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "matplotlib", "pillow", "imageio-ffmpeg"]
+dev = [
+    "pytest", "ruff",  # to test
+    "matplotlib", "pillow", "imageio-ffmpeg",  # for figures and films
+    "cmake", "pybind11>=2.13",  # to build the C++ program and the C++ tests
+]
 
 [tool.scikit-build]
 wheel.packages = ["mover"]
