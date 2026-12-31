@@ -1,0 +1,52 @@
+[
+  {
+    "what": "play",
+    "minutes": 5.9,
+    "moments": 12000,
+    "robot_seconds": 144000.0
+  },
+  {
+    "what": "learn",
+    "minutes": 3.0,
+    "steps": 12000
+  },
+  {
+    "what": "try jobs",
+    "minutes": 2.3,
+    "jobs": 60,
+    "done": 44,
+    "fell": 0
+  },
+  {
+    "what": "play from there and learn",
+    "minutes": 1.4,
+    "moments": 13000,
+    "steps": 4000
+  },
+  {
+    "what": "try jobs",
+    "minutes": 2.1,
+    "jobs": 60,
+    "done": 53,
+    "fell": 0
+  },
+  {
+    "what": "play from there and learn",
+    "minutes": 1.4,
+    "moments": 14000,
+    "steps": 4000
+  },
+  {
+    "what": "try jobs",
+    "minutes": 2.5,
+    "jobs": 60,
+    "done": 48,
+    "fell": 0
+  },
+  {
+    "what": "play from there and learn",
+    "minutes": 1.3,
+    "moments": 15000,
+    "steps": 4000
+  }
+]
