@@ -25,7 +25,7 @@ SMALL = _core.SMALL
 
 PLANNERS = {
     "straight": "walks straight ahead, whatever happens",
-    "paper": "the paper's planner with the settings that were released",
+    "paper": "the paper's planner, with the low walking speeds of its code",
     "paper_fast": "the same, but the robot may walk as fast as with the network",
     "small": "the paper's costs with as little simulation as with the network",
     "network": "a small planner with the value network",
