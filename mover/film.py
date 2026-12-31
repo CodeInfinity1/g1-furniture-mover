@@ -1,11 +1,13 @@
 """Films a robot at work: python -m mover.film box --direction 135 --out film.mp4
 
-With several planners, each of them does the same job, side by side. The lines on the floor are the
-futures that the planner has just simulated: where the robot would go (blue), and where the object
-would go (orange). The brighter ones are better.
+With several planners, each of them does the same job, side by side. With --goals, the goal moves on
+as soon as the object is there. The lines on the floor are the futures that the planner has just
+simulated: where the robot would go (blue), and where the object would go (orange). The brighter
+ones are better.
 """
 
 import argparse
+import subprocess
 from itertools import zip_longest
 from pathlib import Path
 
@@ -18,32 +20,31 @@ from mover.evaluate import PLANNERS, make_planner
 from mover.starts import around, like_the_paper
 
 TICK = 0.02  # seconds
-FRAMES_PER_SECOND = 25
-AFTER = 1.0  # seconds to keep filming when the job is done
+REST = 1.0  # seconds that the robot stands still when the job is done
 BLUE, ORANGE, GREEN = (0.10, 0.45, 0.95), (0.98, 0.50, 0.10), (0.15, 0.65, 0.35)
 
 
-def work(sim, task, planner, plan_every, limit):
-    """Like mover.run, but yields what there is to see at every frame."""
-    paths = scores = None
-    done_at = None
-    for tick in range(round((limit + AFTER) / TICK)):
-        if done_at is None and tick % round(plan_every / TICK) == 0:
+def work(sim, task, planner, plan_every, limit, step, goals=()):
+    """Like mover.run, but yields what there is to see, every `step` seconds."""
+    goals = list(goals)
+    paths, scores, text, rest_until = None, None, "", None
+    tick = 0
+    while rest_until is None or sim.time < rest_until or goals:
+        if rest_until is not None and sim.time >= rest_until:
+            task.goal, rest_until = goals.pop(0), None
+        if rest_until is None and tick % round(plan_every / TICK) == 0:
             planner.plan(sim)
             paths, scores = planner.paths, np.array(planner.scores)
-        if tick % round(1 / FRAMES_PER_SECOND / TICK) == 0:
-            yield {
-                "qpos": sim.qpos,
-                "paths": paths,
-                "scores": scores,
-                "time": sim.time,
-                "done": done_at,
-            }
-        if done_at is None and (task.done(sim) or sim.time >= limit):
-            done_at, paths = sim.time if task.done(sim) else np.inf, None
-        if done_at is not None and sim.time > min(done_at, limit) + AFTER:
-            return
-        sim.walk(planner.command(sim.time) if done_at is None else [0, 0, 0], TICK)
+            text = f"{sim.time:.0f} s"
+        if tick % round(step / TICK) == 0:
+            now = {"qpos": sim.qpos, "goal": task.goal, "text": text}
+            yield now | {"paths": paths, "scores": scores}
+        if rest_until is None and (task.done(sim) or sim.time >= limit):
+            rest_until, paths = sim.time + REST, None
+            text = f"done after {sim.time:.1f} s" if task.done(sim) else "time is up"
+            goals = goals if task.done(sim) else []
+        sim.walk(planner.command(sim.time) if rest_until is None else [0, 0, 0], TICK)
+        tick += 1
 
 
 def studio(scene):
@@ -72,7 +73,7 @@ def studio(scene):
 
 
 class Camera:
-    def __init__(self, scene, goal, size, view, title=""):
+    def __init__(self, scene, size, view, title=""):
         self.model = studio(scene)
         self.data = mujoco.MjData(self.model)
         self.renderer = mujoco.Renderer(self.model, size[1], size[0])
@@ -81,7 +82,7 @@ class Camera:
         self.view.distance, self.view.azimuth, self.view.elevation = (
             view["distance"], view["azimuth"], view["elevation"],
         )  # fmt: skip
-        self.goal, self.title, self.has_object = goal, title, scene != "door"
+        self.title, self.has_object = title, scene != "door"
         self.font = ImageFont.truetype(str(font_file()), max(13, size[1] // 22))
         self.margin = size[1] // 28
 
@@ -90,19 +91,14 @@ class Camera:
         mujoco.mj_forward(self.model, self.data)
         self.renderer.update_scene(self.data, self.view)
         if self.has_object:
-            mark_goal(self.renderer.scene, self.goal)
+            mark_goal(self.renderer.scene, frame["goal"])
         if frame["paths"] is not None:
             draw_futures(self.renderer.scene, frame["paths"], frame["scores"])
         picture = Image.fromarray(self.renderer.render())
         draw = ImageDraw.Draw(picture)
-        done = frame["done"]
-        if done is None:
-            text = f"{frame['time']:.1f} s"
-        else:
-            text = f"done after {done:.1f} s" if np.isfinite(done) else "time is up"
         draw.text((self.margin, self.margin), self.title, (25, 25, 25), self.font)
-        width = draw.textlength(text, self.font)
-        draw.text((picture.width - self.margin - width, self.margin), text, (25, 25, 25), self.font)
+        right = picture.width - self.margin - draw.textlength(frame["text"], self.font)
+        draw.text((right, self.margin), frame["text"], (25, 25, 25), self.font)
         return np.asarray(picture)
 
 
@@ -144,8 +140,8 @@ def font_file():
 FROM_THE_SIDE = {"lookat": (-1.0, 0.0, 0.4), "distance": 5.6, "azimuth": 60, "elevation": -28}
 
 
-def film(scene, planners, direction, seed, limit, size, view, titles=None):
-    """Yields one picture after the other."""
+def film(scene, planners, direction, seed, limit, size, view, titles=None, step=0.04, goals=()):
+    """Yields one picture after the other, one for every `step` seconds."""
     takes = []
     for name, title in zip(planners, titles or planners, strict=True):
         if direction is None:
@@ -153,8 +149,8 @@ def film(scene, planners, direction, seed, limit, size, view, titles=None):
         else:
             sim, task = around(scene, direction, 1.5, np.random.default_rng([seed, direction]))
         planner, plan_every = make_planner(name, task, threads=0, seed=seed, keep_paths=True)
-        camera = Camera(scene, task.goal, size, view, title)
-        takes.append((camera, work(sim, task, planner, plan_every, limit)))
+        camera = Camera(scene, size, view, title)
+        takes.append((camera, work(sim, task, planner, plan_every, limit, step, goals)))
     last = [None] * len(takes)
     for frames in zip_longest(*(frames for _, frames in takes)):
         for i, frame in enumerate(frames):  # who is finished waits for the others
@@ -163,23 +159,26 @@ def film(scene, planners, direction, seed, limit, size, view, titles=None):
         yield np.hstack(last)
 
 
-def save(pictures, out, every=1):
-    import imageio.v2 as imageio
+def save(pictures, out, per_second):
+    """Writes an mp4 or a gif."""
+    from imageio_ffmpeg import get_ffmpeg_exe
 
     if Path(out).suffix == ".gif":
-        frames = [Image.fromarray(p) for p in list(pictures)[::every]]
-        colors = frames[len(frames) // 2].quantize(colors=128, dither=Image.Dither.NONE)
-        frames = [f.quantize(palette=colors, dither=Image.Dither.NONE) for f in frames]
-        frames[0].save(
-            out, save_all=True, append_images=frames[1:], loop=0,
-            duration=round(1000 * every / FRAMES_PER_SECOND),
-        )  # fmt: skip
+        few_colors = "split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
+        how = ["-filter_complex", few_colors + "[b][p]paletteuse=dither=none:diff_mode=rectangle"]
     else:
-        with imageio.get_writer(
-            out, fps=FRAMES_PER_SECOND, quality=8, macro_block_size=8
-        ) as writer:
-            for picture in pictures:
-                writer.append_data(picture)
+        how = ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p"]
+    ffmpeg = None
+    for picture in pictures:
+        if ffmpeg is None:
+            height, width, _ = picture.shape
+            raw = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}"]
+            command = [get_ffmpeg_exe(), "-y", "-loglevel", "error", *raw, "-r", str(per_second)]
+            ffmpeg = subprocess.Popen([*command, "-i", "-", *how, str(out)], stdin=subprocess.PIPE)
+        ffmpeg.stdin.write(picture.tobytes())
+    ffmpeg.stdin.close()
+    if ffmpeg.wait():
+        raise RuntimeError(f"could not write {out}")
 
 
 if __name__ == "__main__":
@@ -193,14 +192,19 @@ if __name__ == "__main__":
     parser.add_argument(
         "--direction", type=int, help="of the goal, in degrees. Default: like the paper"
     )
+    parser.add_argument("--goals", nargs="+", default=[], help="where to go next, like 1.5,0 0,-2")
     parser.add_argument("--titles", nargs="+", help="what to write above each planner")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--limit", type=float, default=30, help="seconds")
     parser.add_argument("--size", type=int, nargs=2, default=(960, 540))
-    parser.add_argument("--every", type=int, default=1, help="for a gif: keep every n-th picture")
+    parser.add_argument("--speed", type=float, default=1, help="2: twice as fast as it really is")
+    parser.add_argument("--per-second", type=float, default=25, help="pictures")
+    parser.add_argument("--distance", type=float, default=5.6, help="of the camera, in metres")
     parser.add_argument("--out", type=Path, default=Path("film.mp4"))
     o = parser.parse_args()
     pictures = film(
-        o.scene, o.planner, o.direction, o.seed, o.limit, o.size, FROM_THE_SIDE, o.titles
-    )
-    save(pictures, o.out, o.every)
+        o.scene, o.planner, o.direction, o.seed, o.limit, o.size,
+        FROM_THE_SIDE | {"distance": o.distance}, o.titles, o.speed / o.per_second,
+        [tuple(map(float, goal.split(","))) for goal in o.goals],
+    )  # fmt: skip
+    save(pictures, o.out, o.per_second)

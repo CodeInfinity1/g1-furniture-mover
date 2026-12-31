@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 dependencies = ["mujoco==4.2.*", "numpy>=2.0", "torch>=2.6"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "matplotlib", "imageio[ffmpeg]"]
+dev = ["pytest", "ruff", "matplotlib", "pillow", "imageio-ffmpeg"]
 
 [tool.scikit-build]
 wheel.packages = ["mover"]
