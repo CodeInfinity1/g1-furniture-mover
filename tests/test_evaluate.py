@@ -2,11 +2,20 @@ import csv
 
 import pytest
 
-from mover.evaluate import PLANNERS, evaluate, summary
+from mover.evaluate import PLANNERS, evaluate, jobs_for, summary
+
+
+def test_every_direction_gets_its_tries():
+    jobs = jobs_for("box", "network", tries=2)
+    assert len(jobs) == 16 and {job.direction for job in jobs} == set(range(0, 360, 45))
+    assert [job.direction for job in jobs_for("box", "paper", test="paper", tries=2)] == [
+        None,
+        None,
+    ]
 
 
 def test_walking_straight_ahead_gets_the_box_to_a_goal_ahead_but_not_beside():
-    rows = evaluate("box", "straight", test="around", tries=1, directions=(0, 90), limit=12)
+    rows = evaluate(jobs_for("box", "straight", tries=1, directions=(0, 90), limit=12))
     assert [row["direction"] for row in rows] == [0, 90]
     assert not rows[1]["done"]
     assert rows[1]["seconds"] == pytest.approx(12)
@@ -16,7 +25,7 @@ def test_walking_straight_ahead_gets_the_box_to_a_goal_ahead_but_not_beside():
 def test_every_planner_can_be_evaluated(tmp_path):
     out = tmp_path / "results.csv"
     for planner in PLANNERS:
-        evaluate("box", planner, test="paper", tries=1, limit=0.4, out=out)
+        evaluate(jobs_for("box", planner, test="paper", tries=1, limit=0.4), out=out)
     with open(out) as file:
         rows = list(csv.DictReader(file))
     assert [row["planner"] for row in rows] == list(PLANNERS)
@@ -26,6 +35,18 @@ def test_every_planner_can_be_evaluated(tmp_path):
     assert simulated["straight"] == 0
     assert simulated["paper"] == pytest.approx(32 * 2.5 * 20)
     assert simulated["network"] < simulated["paper"] / 8
+
+
+def test_the_amount_of_simulation_can_be_changed():
+    (row,) = evaluate(
+        jobs_for("box", "small", test="paper", tries=1, limit=0.2, samples=4, horizon=0.4)
+    )
+    assert (row["samples"], row["horizon"], row["simulated"]) == (4, 0.4, pytest.approx(16))
+
+
+def test_in_real_time_it_tells_how_late_the_world_was():
+    (row,) = evaluate(jobs_for("box", "small", test="paper", tries=1, limit=0.5, live=True))
+    assert row["behind_ms"] >= 0 and row["seconds"] == pytest.approx(0.5)
 
 
 def test_the_summary_counts_what_was_done():
@@ -39,7 +60,6 @@ def test_the_summary_counts_what_was_done():
 
 
 def test_the_same_seed_does_the_same():
-    first, again = (
-        evaluate("chair", "small", test="around", tries=1, directions=(45,), limit=1) for _ in "ab"
-    )
-    assert first[0]["left"] == again[0]["left"]
+    jobs = jobs_for("chair", "small", tries=1, directions=(45,), limit=1)
+    (first,), (again,) = evaluate(jobs), evaluate(jobs)
+    assert first["left"] == again["left"]
