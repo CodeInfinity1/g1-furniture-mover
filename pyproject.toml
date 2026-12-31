@@ -9,7 +9,7 @@ description = "A humanoid robot that walks around big objects and pushes them wh
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Varsham Gupta" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["mujoco==4.2.*", "numpy>=2.0", "torch>=2.6"]
 
 [project.optional-dependencies]
