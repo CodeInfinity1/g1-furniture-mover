@@ -169,12 +169,12 @@ Episode run_episode(Simulation& sim, const Task& task, Planner& planner, double 
     return kRun(sim, task, planner, settings);
 }
 
-double seconds_left(const Value& value, const Numbers& situation, std::pair<double, double> goal) {
+double cost_from(const Value& value, const Numbers& situation, std::pair<double, double> goal) {
     if (situation.size() != Situation::kSize) throw py::value_error("a situation has 15 numbers");
     Situation s;
     std::copy(situation.begin(), situation.end(), &s.x);
     const double where[2] = {goal.first, goal.second};
-    return value.seconds_left(s, where);
+    return value.cost(s, where);
 }
 
 }  // namespace
@@ -221,7 +221,14 @@ PYBIND11_MODULE(_core, m) {
 
     py::class_<Value>(m, "Value", "How long it will take until the object is at its goal.")
         .def(py::init<const std::string&>(), py::arg("file"))
-        .def("seconds_left", &seconds_left, py::arg("situation"), py::arg("goal"));
+        .def("cost", &cost_from, py::arg("situation"), py::arg("goal"),
+             "Of the time until the object is at its goal: what the network says.")
+        .def(
+            "seconds_left",
+            [](const Value& v, const Numbers& s, std::pair<double, double> goal) {
+                return in_seconds(cost_from(v, s, goal));
+            },
+            py::arg("situation"), py::arg("goal"), "The same in seconds.");
 
     py::class_<Planner>(m, "Planner", "Simulates many short futures and follows the best ones.")
         .def(py::init(&make_planner), py::arg("task"), py::kw_only(), py::arg("samples") = 32,

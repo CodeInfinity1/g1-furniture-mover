@@ -68,7 +68,7 @@ Value::Value(const std::string& file) : weights_(load_weights(file)), network_(w
     axis_ = weights_.at("axis").data[0];
 }
 
-double Value::seconds_left(const Situation& s, const double* goal) const {
+double Value::cost(const Situation& s, const double* goal) const {
     Lanes seen[kFeatures] = {};
     look(s, goal, seen, 0);
     return judge(seen)[0];

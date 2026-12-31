@@ -31,8 +31,18 @@ def test_cpp_and_pytorch_agree(tmp_path, symmetry, axis):
     many, goals = random_situations(50)
     with torch.no_grad():
         wanted = net(features(many, goals, symmetry, axis)).squeeze(1).numpy()
-    got = [value.seconds_left(list(s), tuple(g)) for s, g in zip(many, goals, strict=True)]
+    got = [value.cost(list(s), tuple(g)) for s, g in zip(many, goals, strict=True)]
     np.testing.assert_allclose(got, wanted, atol=2e-5)
+
+
+@pytest.mark.parametrize(
+    "cost, seconds", [(0, 0), (4.424, 5), (12.642, 20), (20, np.inf), (25, np.inf)]
+)
+def test_a_cost_stands_for_seconds(tmp_path, cost, seconds):
+    nothing = {"net.0.weight": np.zeros((1, FEATURES)), "net.0.bias": np.array([cost])}
+    save_weights(tmp_path / "value.bin", nothing | {"symmetry": [1], "axis": [0.0]})
+    value = Value(str(tmp_path / "value.bin"))
+    assert value.seconds_left(np.ones(15), (1, 0)) == pytest.approx(seconds, abs=0.01)
 
 
 def test_a_situation_is_read_off_the_simulator():

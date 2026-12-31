@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include "network.hpp"
@@ -15,6 +16,10 @@
 inline constexpr double kPatience = 20;
 inline double waiting(double seconds) {
     return kPatience * (1 - std::exp(-seconds / kPatience));
+}
+inline double in_seconds(double cost) {
+    if (cost >= kPatience) return std::numeric_limits<double>::infinity();
+    return -kPatience * std::log(1 - cost / kPatience);
 }
 
 // Everything the network can know about a moment, in the world's frame.
@@ -52,7 +57,7 @@ public:
     }
 
     // For one robot.
-    double seconds_left(const Situation& s, const double* goal) const;
+    double cost(const Situation& s, const double* goal) const;
 
 private:
     Weights weights_;
