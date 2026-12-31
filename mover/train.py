@@ -3,7 +3,7 @@
 First robots play with the object, and the network learns from what they did. Then the planner tries
 some jobs with this network. The moments that it gets into are not like those of the first games. So
 robots play again from there, especially from the moments before a fall, and the network goes on
-learning. That is repeated a few times. All of it takes about 25 minutes on two processor cores.
+learning. That is repeated three times. All of it takes about 20 minutes on two processor cores.
 """
 
 import argparse

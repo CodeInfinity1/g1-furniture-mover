@@ -104,7 +104,7 @@ class Memory:
         end = futures[:, :, -1]
         with torch.no_grad():
             seen = self.see(end.flatten(0, 1), goals.repeat_interleave(robots, dim=0))
-            rest = network(seen).view(count, robots).clamp(0, NEVER)
+            rest = network(seen).view(count, robots).clamp(0, NEVER)  # a wild guess stays harmless
         rest[end[..., 3] < FALL_HEIGHT] = FELL
         gone = torch.tensor((moments - 1) * STEP)
         cost = waiting(gone) + torch.exp(-gone / PATIENCE) * rest
