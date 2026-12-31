@@ -84,3 +84,12 @@ def test_which_numbers_the_planner_may_choose(scene, count):
     assert all(low < high for low, high in task.knobs)
     task.set_speed_limits(-0.25, 0.25, 0.25, 0.1)
     assert task.knobs[:3] == [(-0.25, 0.25), (-0.25, 0.25), (-0.1, 0.1)]
+
+
+def test_the_arms_can_be_left_to_the_walking_policy():
+    task = Task("table")
+    assert len(task.knobs) == 11
+    task.only_walk()
+    assert len(task.knobs) == 3
+    sim = Simulation("table")
+    assert task.cost(sim, [0, 0, 0]) == pytest.approx(Task("table").cost(sim, [0, 0, 0]))

@@ -206,6 +206,7 @@ PYBIND11_MODULE(_core, m) {
         .def_property_readonly("scene", &Task::scene)
         .def("set_speed_limits", &Task::set_speed_limits, py::arg("backward"), py::arg("forward"),
              py::arg("sideways"), py::arg("turning"))
+        .def("only_walk", &Task::only_walk, "Leave the arms to the walking policy.")
         .def_property_readonly("knobs", &ranges, "Lowest and highest value of every number.")
         .def("done", [](const Task& t, const Simulation& sim) { return t.done(sim.data()); })
         .def("cost", &cost, py::arg("simulation"), py::arg("command"), "Of one moment.");

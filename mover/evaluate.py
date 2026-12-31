@@ -54,6 +54,8 @@ def make_planner(name, task, value=None, **change):
     settings, plan_every = settings_of(name)
     if name == "paper":
         task.set_speed_limits(-0.25, 0.25, 0.25, 0.1)
+    if name == "network":
+        task.only_walk()  # the network cannot see where the arms are
     planner = Planner(task, **({"threads": 1} | settings | change))
     if name == "network":
         planner.use(Value(str(value or HOME / "models" / f"{task.scene}.bin")))

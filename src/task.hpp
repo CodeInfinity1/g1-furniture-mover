@@ -33,6 +33,9 @@ public:
     // m/s and rad/s. Sideways and turning are the same to both sides.
     void set_speed_limits(double backward, double forward, double sideways, double turning);
 
+    // Leave the arms to the walking policy. They will swing.
+    void only_walk() { knobs_.resize(3), rest_.resize(3); }
+
     // For Command::from: the walking speed, and the arms if this task uses them.
     const std::vector<Knob>& knobs() const { return knobs_; }
     const std::vector<double>& rest() const { return rest_; }  // stand still, arms down
